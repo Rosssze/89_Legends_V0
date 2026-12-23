@@ -1,0 +1,331 @@
+/* ==========================================================================
+   Realistic Playing Card Styles — Jumbo Casino Index & Traditional Court Art
+   ========================================================================== */
+
+.playing-card {
+  position: relative;
+  width: var(--card-w);
+  height: var(--card-h);
+  perspective: 1000px;
+  flex-shrink: 0;
+  transition: transform 175ms var(--ease-deal), filter 175ms ease;
+}
+
+.playing-card--red {
+  color: var(--card-red);
+}
+
+.playing-card--black {
+  color: var(--card-black);
+}
+
+.playing-card__inner {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  transition: transform 380ms var(--ease-deal);
+  will-change: transform;
+  border-radius: var(--card-radius);
+}
+
+.playing-card--face-down .playing-card__inner {
+  transform: rotateY(180deg);
+}
+
+.playing-card__face {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--card-radius);
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  box-shadow: var(--shadow-card);
+  overflow: hidden;
+}
+
+/* Front Ivory Linen Card Stock */
+.playing-card__front {
+  background:
+    radial-gradient(circle at 30% 20%, #ffffff 0%, var(--card-ivory) 60%, #f3ecdc 100%);
+  border: 1px solid #d7ceb9;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.45),
+    var(--shadow-card);
+}
+
+/* Jumbo-Index Corner Ranks & Suits (instantly readable on desktop & mobile) */
+.card-corner {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1;
+  width: 25%;
+  z-index: 3;
+}
+
+.card-corner--top {
+  top: 4%;
+  left: 3%;
+}
+
+.card-corner--bottom {
+  bottom: 4%;
+  right: 3%;
+  transform: rotate(180deg);
+}
+
+.card-corner__rank {
+  font-family: var(--font-ui);
+  font-weight: 800;
+  font-size: calc(var(--card-w) * 0.26);
+  letter-spacing: -0.04em;
+  line-height: 0.92;
+}
+
+.card-corner__rank--wide {
+  font-size: calc(var(--card-w) * 0.215);
+  letter-spacing: -0.1em;
+}
+
+.card-corner__suit {
+  width: calc(var(--card-w) * 0.17);
+  height: calc(var(--card-w) * 0.17);
+  margin-top: 1px;
+}
+
+/* Center Artwork Container */
+.card-center {
+  position: absolute;
+  inset: 12% 22%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.card-center--court {
+  inset: 9% 21%;
+}
+
+/* Ace Centerpiece */
+.card-ace-center {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+}
+
+.card-ace-suit {
+  width: 72%;
+  height: 72%;
+}
+
+.card-ace-center--ornate {
+  position: relative;
+}
+
+.card-ace-center--ornate::before {
+  content: '';
+  position: absolute;
+  width: 90%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 1.5px double rgba(200, 162, 83, 0.78);
+  box-shadow: inset 0 0 0 3px rgba(24, 26, 31, 0.08);
+}
+
+.card-ace-center--ornate .card-ace-suit {
+  width: 66%;
+  height: 66%;
+  position: relative;
+  z-index: 1;
+}
+
+/* Traditional Numeric Pips (larger & crisper) */
+.card-pips-grid {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+.card-pip {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: calc(var(--card-w) * 0.205);
+  height: calc(var(--card-w) * 0.205);
+}
+
+.card-pip--inverted {
+  transform: translate(-50%, -50%) rotate(180deg);
+}
+
+.card-pip__icon {
+  width: 100%;
+  height: 100%;
+}
+
+/* Illustrated Court Card SVG (J, Q, K) */
+.card-court-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  border-radius: 2px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.14);
+}
+
+/* Luxury Casino Card Back */
+.playing-card__back {
+  transform: rotateY(180deg);
+  background: var(--card-ivory);
+  padding: 5.5%;
+  border: 1px solid #d5ccb7;
+}
+
+.card-back__border {
+  width: 100%;
+  height: 100%;
+  border-radius: calc(var(--card-radius) * 0.55);
+  background: linear-gradient(155deg, var(--card-back-primary) 0%, var(--card-back-deep) 100%);
+  padding: 4px;
+  border: 1px solid var(--card-back-gold);
+  box-shadow: inset 0 0 0 1px rgba(223, 192, 123, 0.35);
+}
+
+.card-back__pattern {
+  width: 100%;
+  height: 100%;
+  border-radius: calc(var(--card-radius) * 0.35);
+  border: 1px solid rgba(223, 192, 123, 0.52);
+  background-image:
+    repeating-linear-gradient(
+      45deg,
+      rgba(223, 192, 123, 0.14) 0px,
+      rgba(223, 192, 123, 0.14) 1px,
+      transparent 1px,
+      transparent 7px
+    ),
+    repeating-linear-gradient(
+      -45deg,
+      rgba(223, 192, 123, 0.14) 0px,
+      rgba(223, 192, 123, 0.14) 1px,
+      transparent 1px,
+      transparent 7px
+    );
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.card-back__medallion {
+  width: 54%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle, #61121c 0%, #3b0910 100%);
+  border: 1.5px solid var(--card-back-gold);
+  box-shadow: 0 0 0 2px rgba(223, 192, 123, 0.25);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.card-back__medallion span {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: calc(var(--card-w) * 0.2);
+  color: var(--card-back-gold);
+  letter-spacing: -0.02em;
+  line-height: 1;
+}
+
+/* Interactive Player Hand Hover & Lift */
+.playing-card--interactive {
+  cursor: pointer;
+}
+
+.playing-card--interactive:hover {
+  transform: translateY(-18px) scale(1.04) !important;
+  z-index: 40 !important;
+}
+
+.playing-card--interactive:hover .playing-card__face {
+  box-shadow: var(--shadow-card-lifted);
+}
+
+.playing-card--interactive:active {
+  transform: translateY(-12px) scale(1.01) !important;
+}
+
+.playing-card--selected {
+  transform: translateY(-16px) scale(1.05) !important;
+  z-index: 42 !important;
+  filter: drop-shadow(0 0 11px rgba(232, 201, 126, 0.58));
+}
+
+.playing-card--selected .playing-card__face {
+  box-shadow:
+    0 0 0 1.5px rgba(232, 201, 126, 0.85),
+    var(--shadow-card-lifted);
+}
+
+/* ==========================================================================
+   Card Dealing & Table Play Animations
+   ========================================================================== */
+
+@keyframes dealToPlayer {
+  0% {
+    opacity: 0;
+    transform: translate(var(--deal-from-x, -95px), var(--deal-from-y, -185px)) scale(0.72) rotate(-14deg);
+  }
+  22% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 1;
+    transform: translate(0, 0) scale(1) rotate(0deg);
+  }
+}
+
+@keyframes dealToOpponent {
+  0% {
+    opacity: 0;
+    transform: translate(var(--deal-from-x, -85px), var(--deal-from-y, 165px)) scale(0.72) rotate(12deg);
+  }
+  22% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 1;
+    transform: translate(0, 0) scale(1) rotate(0deg);
+  }
+}
+
+@keyframes playToCenter {
+  0% {
+    opacity: 0;
+    transform: translateY(85px) scale(1.08) rotate(-6deg);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1) rotate(var(--card-rest-rot, 0deg));
+  }
+}
+
+.playing-card--anim-deal-to-player {
+  animation: dealToPlayer 360ms var(--ease-deal) both;
+  will-change: transform, opacity;
+}
+
+.playing-card--anim-deal-to-opponent {
+  animation: dealToOpponent 340ms var(--ease-deal) both;
+  will-change: transform, opacity;
+}
+
+.playing-card--anim-play-center {
+  animation: playToCenter 300ms var(--ease-deal) both;
+  will-change: transform, opacity;
+}

@@ -1,0 +1,431 @@
+/* ==========================================================================
+   Welcome Screen — Classic Casino Table Entry
+   ========================================================================== */
+
+.welcome-screen {
+  position: relative;
+  width: 100%;
+  height: 100dvh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+  background:
+    radial-gradient(ellipse 75% 65% at 50% 42%, var(--felt-center) 0%, var(--felt-mid) 48%, var(--felt-edge) 82%, var(--felt-deep) 100%);
+  overflow-y: auto;
+}
+
+.welcome-screen::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.22;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.08) 1px, transparent 0);
+  background-size: 6px 6px;
+}
+
+.welcome-screen::after {
+  content: '';
+  position: fixed;
+  inset: 14px;
+  border-radius: 26px;
+  border: 1px solid var(--gold-subtle);
+  pointer-events: none;
+}
+
+.welcome-screen__top-bar {
+  position: fixed;
+  top: 22px;
+  right: 24px;
+  z-index: 10;
+}
+
+.welcome-panel {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  max-width: 460px;
+  padding: 28px 30px 28px;
+  border-radius: 20px;
+  background: linear-gradient(180deg, rgba(12, 26, 20, 0.92) 0%, rgba(7, 17, 13, 0.96) 100%);
+  border: 1px solid rgba(200, 162, 83, 0.35);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 248, 224, 0.1),
+    0 24px 60px rgba(0, 0, 0, 0.58);
+  text-align: center;
+  backdrop-filter: blur(10px);
+}
+
+/* Decorative Fanned Showcase Cards + Centered 89 Legends Logo */
+.welcome-brand-hero {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 auto 14px;
+  height: 98px;
+}
+
+.welcome-cards-fan {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.welcome-cards-fan__item {
+  position: absolute;
+  transform-origin: bottom center;
+  transition: transform 280ms var(--ease-deal);
+}
+
+.welcome-cards-fan__item .playing-card {
+  --card-w: clamp(54px, 11vw, 68px);
+}
+
+.welcome-cards-fan__item--0 {
+  transform: translateX(-52px) rotate(-18deg);
+  z-index: 1;
+}
+
+.welcome-cards-fan__item--1 {
+  display: none;
+}
+
+.welcome-cards-fan__item--2 {
+  transform: translateX(52px) rotate(18deg);
+  z-index: 1;
+}
+
+.welcome-panel:hover .welcome-cards-fan__item--0 {
+  transform: translateX(-60px) rotate(-21deg);
+}
+
+.welcome-panel:hover .welcome-cards-fan__item--2 {
+  transform: translateX(60px) rotate(21deg);
+}
+
+.welcome-logo {
+  position: relative;
+  z-index: 4;
+  width: 82px;
+  height: 82px;
+  border-radius: 20px;
+  object-fit: contain;
+  box-shadow:
+    0 0 0 1.5px rgba(232, 201, 126, 0.55),
+    0 12px 28px rgba(0, 0, 0, 0.6);
+  transition: transform 240ms var(--ease-deal);
+}
+
+.welcome-panel:hover .welcome-logo {
+  transform: scale(1.04);
+}
+
+.welcome-panel__eyebrow {
+  margin: 0 0 4px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--gold-main);
+}
+
+.welcome-panel__title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(2.1rem, 5.5vw, 2.85rem);
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: 0.02em;
+  color: var(--text-primary);
+  text-shadow: 0 4px 18px rgba(0, 0, 0, 0.5);
+}
+
+.welcome-panel__subtitle {
+  margin: 10px auto 20px;
+  max-width: 38ch;
+  font-size: 0.87rem;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.welcome-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  text-align: left;
+}
+
+.welcome-form__field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.welcome-form__row {
+  display: grid;
+  grid-template-columns: 1fr 1.25fr;
+  gap: 12px;
+}
+
+.welcome-form__label {
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--gold-bright);
+  padding-left: 2px;
+}
+
+.welcome-form__input {
+  width: 100%;
+  padding: 10px 13px;
+  border-radius: 8px;
+  border: 1px solid rgba(200, 162, 83, 0.34);
+  background: rgba(6, 15, 11, 0.85);
+  color: var(--text-primary);
+  font-family: var(--font-ui);
+  font-size: 0.94rem;
+  transition: border-color 160ms ease, background-color 160ms ease;
+}
+
+.welcome-form__input::placeholder {
+  color: var(--text-muted);
+}
+
+.welcome-form__input:focus {
+  border-color: var(--gold-bright);
+  background: rgba(8, 20, 15, 0.95);
+}
+
+/* Player Count Stepper */
+.stepper {
+  display: grid;
+  grid-template-columns: 38px 1fr 38px;
+  align-items: center;
+  height: 42px;
+  border-radius: 8px;
+  border: 1px solid rgba(200, 162, 83, 0.34);
+  background: rgba(6, 15, 11, 0.85);
+  overflow: hidden;
+}
+
+.stepper__btn {
+  height: 100%;
+  border: none;
+  background: transparent;
+  color: var(--gold-bright);
+  font-size: 1.15rem;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 140ms ease, opacity 140ms ease;
+}
+
+.stepper__btn:hover:not(:disabled) {
+  background: rgba(200, 162, 83, 0.16);
+}
+
+.stepper__btn:disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
+}
+
+.stepper__value {
+  text-align: center;
+  font-family: var(--font-display);
+  font-size: 1.12rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+/* Role Toggle */
+.role-toggle {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  height: 42px;
+  padding: 3px;
+  gap: 4px;
+  border-radius: 8px;
+  border: 1px solid rgba(200, 162, 83, 0.34);
+  background: rgba(6, 15, 11, 0.85);
+}
+
+.role-toggle__btn {
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 0.82rem;
+  font-weight: 600;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+
+.role-toggle__btn:hover:not(.role-toggle__btn--active) {
+  color: var(--text-primary);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.role-toggle__btn--active {
+  background: rgba(200, 162, 83, 0.24);
+  color: var(--gold-bright);
+  box-shadow: inset 0 0 0 1px rgba(232, 201, 126, 0.45);
+}
+
+.welcome-form__submit {
+  width: 100%;
+  margin-top: 4px;
+}
+
+.mode-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+  padding: 4px;
+  margin-bottom: 14px;
+  border-radius: 10px;
+  background: rgba(5, 14, 10, 0.85);
+  border: 1px solid rgba(200, 162, 83, 0.28);
+}
+
+.mode-tabs__btn {
+  padding: 9px 10px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 0.82rem;
+  font-weight: 700;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+
+.mode-tabs__btn--active {
+  background: rgba(200, 162, 83, 0.22);
+  color: var(--gold-bright);
+  box-shadow: inset 0 0 0 1px rgba(232, 201, 126, 0.48);
+}
+
+.welcome-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 2px 0;
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--text-muted);
+}
+
+.welcome-divider::before,
+.welcome-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: rgba(200, 162, 83, 0.2);
+}
+
+.join-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+}
+
+.join-row__input {
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  font-weight: 700;
+  text-align: center;
+}
+
+.join-row__btn {
+  padding: 0 16px;
+  font-size: 0.82rem;
+  border-radius: 8px;
+}
+
+.welcome-error {
+  margin: 4px 0 0;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: rgba(196, 54, 54, 0.2);
+  border: 1px solid rgba(226, 98, 98, 0.45);
+  color: #ffb3b3;
+  font-size: 0.8rem;
+  text-align: center;
+}
+
+.server-status {
+  padding: 6px 10px;
+  border-radius: 8px;
+  font-size: 0.74rem;
+  font-weight: 600;
+  text-align: center;
+}
+
+.server-status--connected {
+  background: rgba(46, 160, 96, 0.16);
+  border: 1px solid rgba(94, 214, 146, 0.35);
+  color: #84ebaf;
+}
+
+.server-status--connecting {
+  background: rgba(200, 162, 83, 0.14);
+  border: 1px solid rgba(200, 162, 83, 0.32);
+  color: var(--gold-bright);
+}
+
+.server-status--offline {
+  background: rgba(196, 54, 54, 0.18);
+  border: 1px solid rgba(226, 98, 98, 0.4);
+  color: #ffb3b3;
+}
+
+.welcome-rules-bar {
+  margin-top: 14px;
+  display: flex;
+  justify-content: center;
+}
+
+.welcome-rules-btn {
+  width: 100%;
+  justify-content: center;
+  padding: 9px 14px;
+  font-size: 0.8rem;
+  border-color: rgba(232, 201, 126, 0.42);
+  color: var(--gold-bright);
+}
+
+.welcome-copyright {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(200, 162, 83, 0.16);
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+@media (max-width: 600px) {
+  .welcome-screen::after {
+    inset: 8px;
+    border-radius: 18px;
+  }
+
+  .welcome-screen__top-bar {
+    top: 14px;
+    right: 14px;
+  }
+
+  .welcome-panel {
+    padding: 22px 18px 20px;
+  }
+
+  .welcome-form__row {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+}

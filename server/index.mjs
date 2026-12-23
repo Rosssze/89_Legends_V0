@@ -1,0 +1,959 @@
+/**
+ * Real-Time Multiplayer Server for "89 Legends"
+ * Express + Socket.IO — handles live rooms (2–10 players), private invite codes,
+ * mobile tab-switch reconnection grace period (2 min), optional AI bots,
+ * cheat-proof dealing, $5–$500 betting, and single-server static hosting.
+ */
+
+import http from 'node:http';
+import path from 'node:path';
+import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import express from 'express';
+import cors from 'cors';
+import { Server } from 'socket.io';
+import {
+  DEFAULT_BET,
+  MAX_BET,
+  MIN_BET,
+  STARTING_BANKER_CASH,
+  STARTING_PLAYER_CASH,
+  buildDealOrder,
+  clampBet,
+  compareBankerVsPlayer,
+  createShuffledDeck,
+  evaluateHand,
+  formatMoney,
+  formatSignedMoney,
+  nextBotName,
+  randomAiBet,
+  serializeRoomForViewer,
+  shouldBotDraw,
+} from './gameEngine.mjs';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const PORT = Number(process.env.PORT) || 3001;
+const DISCONNECT_GRACE_MS = 120_000; // 2 minutes so switching to WhatsApp/SMS never kills a room!
+
+const app = express();
+app.use(cors());
+app.use(express.json());
+
+/** @type {Map<string, any>} roomCode -> room */
+const rooms = new Map();
+/** @type {Map<string, { code: string, playerId: string }>} socketId -> seat binding */
+const socketBindings = new Map();
+/** @type {Map<string, ReturnType<typeof setTimeout>>} `${code}:${playerId}` -> grace timer */
+const disconnectTimers = new Map();
+
+app.get('/api/health', (_req, res) => {
+  res.json({ ok: true, game: '89 Legends', activeRooms: rooms.size });
+});
+
+app.get('/api/rooms/:code', (req, res) => {
+  const cleanCode = String(req.params.code || '').trim().toUpperCase();
+  const room = rooms.get(cleanCode);
+  if (!room) {
+    return res.status(404).json({ ok: false, exists: false });
+  }
+  return res.json({
+    ok: true,
+    exists: true,
+    code: room.code,
+    phase: room.phase,
+    playerCount: room.players.length,
+  });
+});
+
+const server = http.createServer(app);
+const io = new Server(server, {
+  cors: {
+    origin: '*',
+    methods: ['GET', 'POST'],
+  },
+  pingTimeout: 60000,
+  pingInterval: 25000,
+});
+
+function generateRoomCode() {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let code = '';
+  do {
+    code = '';
+    for (let i = 0; i < 4; i++) {
+      code += chars[Math.floor(Math.random() * chars.length)];
+    }
+  } while (rooms.has(code));
+  return code;
+}
+
+function clearRoomTimers(room) {
+  if (!room.timers) return;
+  for (const id of room.timers) {
+    clearTimeout(id);
+  }
+  room.timers = [];
+}
+
+function cancelDisconnectTimer(code, playerId) {
+  const key = `${code}:${playerId}`;
+  const timer = disconnectTimers.get(key);
+  if (timer) {
+    clearTimeout(timer);
+    disconnectTimers.delete(key);
+  }
+}
+
+function syncBankerIndex(room) {
+  let idx = room.players.findIndex((p) => p.role === 'banker');
+  if (idx === -1 && room.players.length > 0) {
+    room.players[0].role = 'banker';
+    room.players[0].bet = 0;
+    room.players[0].betLocked = true;
+    idx = 0;
+  }
+  room.bankerIndex = idx;
+}
+
+function broadcastRoom(room, eventName = null, eventPayload = null) {
+  syncBankerIndex(room);
+  for (const player of room.players) {
+    if (player.isBot || !player.socketId) continue;
+    const sock = io.sockets.sockets.get(player.socketId);
+    if (!sock) continue;
+    sock.emit('room_state', serializeRoomForViewer(room, player.id));
+    if (eventName) {
+      sock.emit(eventName, eventPayload);
+    }
+  }
+}
+
+function createSeat({ id, socketId, name, role, isBot }) {
+  return {
+    id,
+    socketId: socketId || null,
+    connected: true,
+    name: String(name || 'Player').trim().slice(0, 20) || 'Player',
+    role,
+    isBot,
+    score: role === 'banker' ? STARTING_BANKER_CASH : STARTING_PLAYER_CASH,
+    bet: role === 'banker' ? 0 : isBot ? randomAiBet() : DEFAULT_BET,
+    betLocked: role === 'banker' || isBot,
+    hand: [],
+    revealed: false,
+    turnDone: false,
+    lastRoundDelta: null,
+    lastOutcome: null,
+    lastResultNote: null,
+  };
+}
+
+function getBoundContext(socket) {
+  const binding = socketBindings.get(socket.id);
+  if (!binding) return null;
+  const room = rooms.get(binding.code);
+  if (!room) return null;
+  const seatIndex = room.players.findIndex((p) => p.id === binding.playerId);
+  if (seatIndex === -1) return null;
+  return { room, playerId: binding.playerId, seatIndex, seat: room.players[seatIndex] };
+}
+
+function enterBettingPhase(room, resetCash = false) {
+  clearRoomTimers(room);
+  syncBankerIndex(room);
+
+  room.deck = createShuffledDeck();
+  room.phase = 'betting';
+  room.activePlayerIndex = null;
+  room.bankerInstantOpened = false;
+
+  room.players.forEach((p) => {
+    const startCash = p.role === 'banker' ? STARTING_BANKER_CASH : STARTING_PLAYER_CASH;
+    if (resetCash) {
+      p.score = startCash;
+    }
+    p.hand = [];
+    p.revealed = false;
+    p.turnDone = false;
+    p.lastRoundDelta = null;
+    p.lastOutcome = null;
+    p.lastResultNote = null;
+
+    if (p.role === 'banker') {
+      p.bet = 0;
+      p.betLocked = true;
+    } else if (p.isBot) {
+      p.bet = randomAiBet();
+      p.betLocked = true;
+    } else {
+      p.bet = clampBet(p.bet || DEFAULT_BET);
+      p.betLocked = false;
+    }
+  });
+
+  const unlockedCount = room.players.filter((p) => p.role === 'player' && !p.betLocked).length;
+
+  if (unlockedCount > 0) {
+    room.betDeadline = Date.now() + 10_000;
+    room.statusMessage = `Round ${room.roundNumber} — Players have 10s to place & lock bets ($${MIN_BET}–$${MAX_BET}), or $${DEFAULT_BET} is placed automatically.`;
+
+    const betTimer = setTimeout(() => {
+      if (!rooms.has(room.code) || room.phase !== 'betting') return;
+      const autoPlaced = [];
+      room.players.forEach((p) => {
+        if (p.role === 'player' && !p.betLocked) {
+          p.bet = DEFAULT_BET; // Auto-place $25 if player didn't bet within 10s
+          p.betLocked = true;
+          autoPlaced.push(p.name);
+        }
+      });
+      room.betDeadline = null;
+      const total = room.players.reduce((s, p) => s + p.bet, 0);
+      room.statusMessage =
+        autoPlaced.length > 0
+          ? `Time's up! Auto-bet $${DEFAULT_BET} placed for ${autoPlaced.join(', ')} (${formatMoney(total)} total). Banker can now Deal Cards!`
+          : `All bets locked (${formatMoney(total)} total)! Click Deal Cards.`;
+      broadcastRoom(room, 'sfx', { type: 'click' });
+    }, 10_000);
+    room.timers.push(betTimer);
+  } else {
+    room.betDeadline = null;
+    const total = room.players.reduce((s, p) => s + p.bet, 0);
+    room.statusMessage = `Round ${room.roundNumber} — All bets placed (${formatMoney(total)} total)! Banker can click Deal Cards.`;
+  }
+
+  broadcastRoom(room);
+}
+
+function startDealingRound(room) {
+  if (room.phase !== 'betting') return;
+  if (room.players.length < 2) return;
+
+  // Rule: Banker cannot start/deal before every other player has placed their bet
+  const allLocked = room.players.every((p) => p.role === 'banker' || p.betLocked);
+  if (!allLocked) return;
+
+  clearRoomTimers(room);
+  syncBankerIndex(room);
+  room.betDeadline = null;
+
+  room.deck = createShuffledDeck();
+  room.phase = 'dealing';
+  room.activePlayerIndex = null;
+  room.statusMessage = `Round ${room.roundNumber} — Shuffling & dealing 2 cards each…`;
+  broadcastRoom(room, 'sfx', { type: 'shuffle' });
+
+  const dealOrder = buildDealOrder(room.players.length, room.bankerIndex);
+  const stepMs = room.players.length <= 6 ? 105 : 90;
+
+  dealOrder.forEach((seatIdx, step) => {
+    const t = setTimeout(() => {
+      if (!rooms.has(room.code) || room.phase !== 'dealing') return;
+      const target = room.players[seatIdx];
+      const card = room.deck.shift();
+      if (target && card) {
+        target.hand.push(card);
+        broadcastRoom(room, 'sfx', { type: 'deal' });
+      }
+    }, 280 + step * stepMs);
+    room.timers.push(t);
+  });
+
+  const finishTimer = setTimeout(() => {
+    if (!rooms.has(room.code) || room.phase !== 'dealing') return;
+
+    // Banker instant-open rule: Natural 8/9 or Two Face Cards settles immediately with no 3rd cards
+    const banker = room.players[room.bankerIndex];
+    if (banker) {
+      const bankerEval = evaluateHand(banker.hand);
+      if (bankerEval.mustRevealImmediately) {
+        room.bankerInstantOpened = true;
+        settleShowdown(
+          room,
+          `Banker (${banker.name}) opened ${bankerEval.label}! No 3rd cards — `
+        );
+        // Only if there are no human Players at the table (e.g. human Banker vs bots),
+        // let 1 bot throw 1 single object — human Players always pick which object to throw.
+        const hasHumanPlayers = room.players.some(
+          (p) => !p.isBot && p.role !== 'banker'
+        );
+        const singleBotThrower = !hasHumanPlayers
+          ? room.players.find((p) => p.isBot && p.role !== 'banker')
+          : null;
+        if (singleBotThrower) {
+          const kinds = ['cake', 'poop', 'banana'];
+          const bt = setTimeout(() => {
+            if (!rooms.has(room.code) || room.phase !== 'showdown' || !room.bankerInstantOpened) return;
+            const kind = kinds[Math.floor(Math.random() * kinds.length)];
+            broadcastRoom(room, 'reaction_event', {
+              id: `rx-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+              kind,
+              fromId: singleBotThrower.id,
+              fromName: singleBotThrower.name,
+              bankerId: banker.id,
+              bankerName: banker.name,
+            });
+          }, 650);
+          room.timers.push(bt);
+        }
+        return;
+      }
+    }
+
+    const openedNames = [];
+    room.players.forEach((p) => {
+      if (p.role === 'banker') return;
+      const ev = evaluateHand(p.hand);
+      if (ev.mustRevealImmediately) {
+        p.revealed = true;
+        p.turnDone = true;
+        openedNames.push(`${p.name} (${ev.label})`);
+      }
+    });
+
+    const prefix = openedNames.length > 0 ? `Opened at once: ${openedNames.join(', ')}. ` : '';
+    advanceTurn(room, prefix);
+  }, 280 + dealOrder.length * stepMs + 260);
+  room.timers.push(finishTimer);
+}
+
+function advanceTurn(room, prefix = '') {
+  clearRoomTimers(room);
+  syncBankerIndex(room);
+  const n = room.players.length;
+
+  for (let offset = 1; offset < n; offset++) {
+    const idx = (room.bankerIndex + offset) % n;
+    const seat = room.players[idx];
+    if (!seat.turnDone) {
+      room.phase = 'player_turns';
+      room.activePlayerIndex = idx;
+      room.statusMessage = `${prefix}${seat.name}'s turn — Draw 3rd card or Stand.`;
+      broadcastRoom(room);
+      if (seat.isBot) {
+        scheduleBotAction(room, seat.id);
+      }
+      return;
+    }
+  }
+
+  const banker = room.players[room.bankerIndex];
+  if (banker && !banker.turnDone) {
+    const bankerEval = evaluateHand(banker.hand);
+    room.phase = 'banker_turn';
+    room.activePlayerIndex = room.bankerIndex;
+    room.statusMessage = bankerEval.mustRevealImmediately
+      ? `${prefix}Banker (${banker.name}) turn — Open Cards for showdown.`
+      : `${prefix}Banker (${banker.name}) turn — Draw 3rd card or Open Cards.`;
+    broadcastRoom(room);
+    if (banker.isBot) {
+      scheduleBotAction(room, banker.id);
+    }
+    return;
+  }
+
+  settleShowdown(room);
+}
+
+function scheduleBotAction(room, botId) {
+  const delay = room.players.length <= 5 ? 600 : 400;
+  const t = setTimeout(() => {
+    if (!rooms.has(room.code)) return;
+    const idx = room.players.findIndex((p) => p.id === botId);
+    if (idx === -1 || idx !== room.activePlayerIndex) return;
+    const bot = room.players[idx];
+    if (bot.turnDone) return;
+
+    if (shouldBotDraw(bot.hand, bot.role === 'banker')) {
+      handleSeatDraw(room, idx);
+    } else {
+      handleSeatStand(room, idx);
+    }
+  }, delay);
+  room.timers.push(t);
+}
+
+function handleSeatDraw(room, seatIndex) {
+  const seat = room.players[seatIndex];
+  if (!seat || seat.turnDone || seat.hand.length >= 3) return;
+  const ev = evaluateHand(seat.hand);
+  if (ev.mustRevealImmediately) return;
+
+  const card = room.deck.shift();
+  if (card) {
+    seat.hand.push(card);
+  }
+  seat.turnDone = true;
+  broadcastRoom(room, 'sfx', { type: 'deal' });
+
+  if (seatIndex === room.bankerIndex) {
+    settleShowdown(room);
+  } else {
+    advanceTurn(room);
+  }
+}
+
+function handleSeatStand(room, seatIndex) {
+  const seat = room.players[seatIndex];
+  if (!seat || seat.turnDone) return;
+  seat.turnDone = true;
+  broadcastRoom(room, 'sfx', { type: 'click' });
+
+  if (seatIndex === room.bankerIndex) {
+    settleShowdown(room);
+  } else {
+    advanceTurn(room);
+  }
+}
+
+function settleShowdown(room, statusPrefix = '') {
+  clearRoomTimers(room);
+  syncBankerIndex(room);
+  const banker = room.players[room.bankerIndex];
+  if (!banker) return;
+
+  let bankerNetDelta = 0;
+  let wins = 0;
+  let losses = 0;
+  let ties = 0;
+
+  room.players.forEach((p, idx) => {
+    p.revealed = true;
+    p.turnDone = true;
+    if (idx === room.bankerIndex) return;
+
+    const result = compareBankerVsPlayer(banker.hand, p.hand);
+    const amount = p.bet * result.multiplier;
+
+    if (result.winner === 'player') {
+      p.lastRoundDelta = amount;
+      p.lastOutcome = 'win';
+      p.score += amount;
+      bankerNetDelta -= amount;
+      losses += 1;
+    } else if (result.winner === 'banker') {
+      p.lastRoundDelta = -amount;
+      p.lastOutcome = 'loss';
+      p.score -= amount;
+      bankerNetDelta += amount;
+      wins += 1;
+    } else {
+      p.lastRoundDelta = 0;
+      p.lastOutcome = 'tie';
+      ties += 1;
+    }
+    p.lastResultNote = result.reason;
+  });
+
+  banker.lastRoundDelta = bankerNetDelta;
+  banker.score += bankerNetDelta;
+  banker.lastOutcome = bankerNetDelta > 0 ? 'win' : bankerNetDelta < 0 ? 'loss' : 'tie';
+  banker.lastResultNote = `${wins}W · ${losses}L${ties ? ` · ${ties}T` : ''}`;
+
+  room.phase = 'showdown';
+  room.activePlayerIndex = null;
+  room.statusMessage = `${statusPrefix}Round ${room.roundNumber} complete! Banker (${banker.name}): ${formatSignedMoney(bankerNetDelta)}.`;
+  broadcastRoom(room, 'sfx', { type: 'showdown' });
+}
+
+function permanentlyRemovePlayer(code, playerId) {
+  cancelDisconnectTimer(code, playerId);
+
+  const room = rooms.get(code);
+  if (!room) return;
+
+  const idx = room.players.findIndex((p) => p.id === playerId);
+  if (idx === -1) return;
+
+  const removed = room.players[idx];
+  if (removed.socketId) {
+    socketBindings.delete(removed.socketId);
+  }
+
+  const wasActive = room.activePlayerIndex === idx;
+  const wasBanker = removed.role === 'banker';
+  room.players.splice(idx, 1);
+
+  const remainingHumans = room.players.filter((p) => !p.isBot);
+  if (remainingHumans.length === 0) {
+    clearRoomTimers(room);
+    rooms.delete(code);
+    return;
+  }
+
+  if (room.hostId === playerId) {
+    room.hostId = remainingHumans[0].id;
+  }
+
+  if (wasBanker) {
+    room.players.forEach((p) => {
+      p.role = 'player';
+    });
+    remainingHumans[0].role = 'banker';
+    remainingHumans[0].bet = 0;
+    remainingHumans[0].betLocked = true;
+  }
+
+  syncBankerIndex(room);
+
+  if (room.players.length < 2) {
+    clearRoomTimers(room);
+    room.phase = 'lobby';
+    room.activePlayerIndex = null;
+    room.statusMessage = 'Waiting for at least 2 players to start.';
+    broadcastRoom(room);
+    return;
+  }
+
+  if (wasBanker && room.phase !== 'lobby') {
+    enterBettingPhase(room, false);
+    return;
+  }
+
+  if (wasActive && (room.phase === 'player_turns' || room.phase === 'banker_turn')) {
+    advanceTurn(room);
+    return;
+  }
+
+  if (room.activePlayerIndex !== null && idx < room.activePlayerIndex) {
+    room.activePlayerIndex -= 1;
+  }
+
+  broadcastRoom(room);
+}
+
+function handleSocketLeaveImmediately(socket) {
+  const ctx = getBoundContext(socket);
+  if (!ctx) return;
+  socket.leave(ctx.room.code);
+  permanentlyRemovePlayer(ctx.room.code, ctx.playerId);
+}
+
+io.on('connection', (socket) => {
+  socket.on('create_room', (payload, ack) => {
+    const { playerName, clientId } = payload || {};
+    handleSocketLeaveImmediately(socket);
+
+    const playerId = String(clientId || socket.id).slice(0, 48);
+    const code = generateRoomCode();
+    const hostSeat = createSeat({
+      id: playerId,
+      socketId: socket.id,
+      name: playerName || 'Host',
+      role: 'banker',
+      isBot: false,
+    });
+
+    const room = {
+      code,
+      hostId: playerId,
+      phase: 'lobby',
+      roundNumber: 1,
+      deck: [],
+      players: [hostSeat],
+      bankerIndex: 0,
+      activePlayerIndex: null,
+      statusMessage: 'Share the room code or invite link with friends!',
+      timers: [],
+      lastThrowByPlayer: new Map(),
+    };
+
+    rooms.set(code, room);
+    socketBindings.set(socket.id, { code, playerId });
+    socket.join(code);
+
+    const snapshot = serializeRoomForViewer(room, playerId);
+    if (typeof ack === 'function') {
+      ack({ ok: true, code, playerId, room: snapshot });
+    }
+    broadcastRoom(room);
+  });
+
+  socket.on('join_room', (payload, ack) => {
+    const { code, playerName, clientId } = payload || {};
+    const cleanCode = String(code || '').trim().toUpperCase();
+    const room = rooms.get(cleanCode);
+    if (!room) {
+      if (typeof ack === 'function') {
+        ack({
+          ok: false,
+          error: `Room "${cleanCode}" not found. Ask the Host to check the 4-letter code.`,
+        });
+      }
+      return;
+    }
+
+    const playerId = String(clientId || socket.id).slice(0, 48);
+
+    // If this same clientId is already seated in the room (e.g., reconnecting), reattach cleanly!
+    const existingSeat = room.players.find((p) => p.id === playerId);
+    if (existingSeat) {
+      cancelDisconnectTimer(cleanCode, playerId);
+      if (existingSeat.socketId && existingSeat.socketId !== socket.id) {
+        socketBindings.delete(existingSeat.socketId);
+      }
+      existingSeat.socketId = socket.id;
+      existingSeat.connected = true;
+      if (playerName && String(playerName).trim()) {
+        existingSeat.name = String(playerName).trim().slice(0, 20);
+      }
+      socketBindings.set(socket.id, { code: cleanCode, playerId });
+      socket.join(cleanCode);
+
+      const snapshot = serializeRoomForViewer(room, playerId);
+      if (typeof ack === 'function') {
+        ack({ ok: true, code: cleanCode, playerId, room: snapshot });
+      }
+      broadcastRoom(room);
+      return;
+    }
+
+    if (room.players.length >= 10) {
+      if (typeof ack === 'function') {
+        ack({ ok: false, error: 'Room is full (max 10 players).' });
+      }
+      return;
+    }
+
+    handleSocketLeaveImmediately(socket);
+
+    const newSeat = createSeat({
+      id: playerId,
+      socketId: socket.id,
+      name: playerName || `Player ${room.players.length + 1}`,
+      role: 'player',
+      isBot: false,
+    });
+
+    if (room.phase !== 'lobby' && room.phase !== 'betting') {
+      newSeat.turnDone = true;
+      newSeat.betLocked = true;
+    }
+
+    room.players.push(newSeat);
+    socketBindings.set(socket.id, { code: cleanCode, playerId });
+    socket.join(cleanCode);
+
+    const snapshot = serializeRoomForViewer(room, playerId);
+    if (typeof ack === 'function') {
+      ack({ ok: true, code: cleanCode, playerId, room: snapshot });
+    }
+    broadcastRoom(room);
+  });
+
+  socket.on('rejoin_room', (payload, ack) => {
+    const { code, clientId } = payload || {};
+    const cleanCode = String(code || '').trim().toUpperCase();
+    const room = rooms.get(cleanCode);
+    if (!room || !clientId) {
+      if (typeof ack === 'function') ack({ ok: false, error: 'Room expired.' });
+      return;
+    }
+
+    const seat = room.players.find((p) => p.id === clientId);
+    if (!seat) {
+      if (typeof ack === 'function') ack({ ok: false, error: 'Seat no longer exists.' });
+      return;
+    }
+
+    cancelDisconnectTimer(cleanCode, clientId);
+    if (seat.socketId && seat.socketId !== socket.id) {
+      socketBindings.delete(seat.socketId);
+    }
+    seat.socketId = socket.id;
+    seat.connected = true;
+    socketBindings.set(socket.id, { code: cleanCode, playerId: clientId });
+    socket.join(cleanCode);
+
+    const snapshot = serializeRoomForViewer(room, clientId);
+    if (typeof ack === 'function') {
+      ack({ ok: true, code: cleanCode, playerId: clientId, room: snapshot });
+    }
+    broadcastRoom(room);
+  });
+
+  socket.on('leave_room', () => {
+    handleSocketLeaveImmediately(socket);
+  });
+
+  socket.on('set_banker', ({ targetId }) => {
+    const ctx = getBoundContext(socket);
+    if (!ctx || ctx.room.hostId !== ctx.playerId) return;
+    const { room } = ctx;
+    if (room.phase !== 'lobby' && room.phase !== 'betting' && room.phase !== 'showdown') return;
+
+    const target = room.players.find((p) => p.id === targetId);
+    if (!target) return;
+
+    room.players.forEach((p) => {
+      const makeBanker = p.id === targetId;
+      p.role = makeBanker ? 'banker' : 'player';
+      if (room.phase === 'lobby') {
+        p.score = makeBanker ? STARTING_BANKER_CASH : STARTING_PLAYER_CASH;
+      }
+      if (makeBanker) {
+        p.bet = 0;
+        p.betLocked = true;
+      } else {
+        p.bet = clampBet(p.bet || DEFAULT_BET);
+        p.betLocked = p.isBot;
+      }
+    });
+
+    syncBankerIndex(room);
+    broadcastRoom(room);
+  });
+
+  socket.on('add_bot', () => {
+    const ctx = getBoundContext(socket);
+    if (!ctx || ctx.room.hostId !== ctx.playerId) return;
+    const { room } = ctx;
+    if (room.players.length >= 10) return;
+
+    const bot = createSeat({
+      id: `bot-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      socketId: null,
+      name: nextBotName(room.players),
+      role: 'player',
+      isBot: true,
+    });
+    if (room.phase !== 'lobby' && room.phase !== 'betting') {
+      bot.turnDone = true;
+    }
+    room.players.push(bot);
+    broadcastRoom(room);
+  });
+
+  socket.on('remove_bot', ({ botId }) => {
+    const ctx = getBoundContext(socket);
+    if (!ctx || ctx.room.hostId !== ctx.playerId || ctx.room.phase !== 'lobby') return;
+    const { room } = ctx;
+
+    const idx = room.players.findIndex((p) => p.id === botId && p.isBot);
+    if (idx === -1) return;
+    room.players.splice(idx, 1);
+    syncBankerIndex(room);
+    broadcastRoom(room);
+  });
+
+  socket.on('start_match', () => {
+    const ctx = getBoundContext(socket);
+    if (!ctx || ctx.room.hostId !== ctx.playerId) return;
+    if (ctx.room.players.length < 2) return;
+
+    ctx.room.roundNumber = 1;
+    enterBettingPhase(ctx.room, true);
+  });
+
+  socket.on('set_bet', ({ amount }) => {
+    const ctx = getBoundContext(socket);
+    if (!ctx || ctx.room.phase !== 'betting') return;
+    if (ctx.seat.role === 'banker') return;
+
+    ctx.seat.bet = clampBet(amount);
+    ctx.seat.betLocked = false;
+    broadcastRoom(ctx.room);
+  });
+
+  socket.on('lock_bet', ({ amount }) => {
+    const ctx = getBoundContext(socket);
+    if (!ctx || ctx.room.phase !== 'betting') return;
+    if (ctx.seat.role === 'banker') return;
+
+    if (amount !== undefined) {
+      ctx.seat.bet = clampBet(amount);
+    }
+    ctx.seat.betLocked = true;
+
+    const allLocked = ctx.room.players.every((p) => p.role === 'banker' || p.betLocked);
+    if (allLocked) {
+      clearRoomTimers(ctx.room);
+      ctx.room.betDeadline = null;
+      const total = ctx.room.players.reduce((s, p) => s + p.bet, 0);
+      ctx.room.statusMessage = `All bets locked (${formatMoney(total)} total)! Banker can now Deal Cards.`;
+    }
+    broadcastRoom(ctx.room);
+  });
+
+  socket.on('deal_round', () => {
+    const ctx = getBoundContext(socket);
+    if (!ctx || ctx.room.phase !== 'betting') return;
+
+    const { room, playerId } = ctx;
+    const isHostOrBanker =
+      room.hostId === playerId || room.players[room.bankerIndex]?.id === playerId;
+    if (!isHostOrBanker) return;
+
+    const allLocked = room.players.every((p) => p.role === 'banker' || p.betLocked);
+    if (!allLocked) return;
+
+    startDealingRound(room);
+  });
+
+  socket.on('draw_card', () => {
+    const ctx = getBoundContext(socket);
+    if (!ctx) return;
+    const { room, seatIndex } = ctx;
+    if (room.phase !== 'player_turns' && room.phase !== 'banker_turn') return;
+    if (seatIndex !== room.activePlayerIndex) return;
+    handleSeatDraw(room, seatIndex);
+  });
+
+  socket.on('stand', () => {
+    const ctx = getBoundContext(socket);
+    if (!ctx) return;
+    const { room, seatIndex } = ctx;
+    if (room.phase !== 'player_turns' && room.phase !== 'banker_turn') return;
+    if (seatIndex !== room.activePlayerIndex) return;
+    handleSeatStand(room, seatIndex);
+  });
+
+  socket.on('next_round', () => {
+    const ctx = getBoundContext(socket);
+    if (!ctx || ctx.room.phase !== 'showdown') return;
+    const { room, playerId } = ctx;
+
+    const isHostOrBanker =
+      room.hostId === playerId || room.players[room.bankerIndex]?.id === playerId;
+    if (!isHostOrBanker) return;
+
+    room.roundNumber += 1;
+    enterBettingPhase(room, false);
+  });
+
+  socket.on('restart_game', () => {
+    const ctx = getBoundContext(socket);
+    if (!ctx || ctx.room.hostId !== ctx.playerId) return;
+
+    ctx.room.roundNumber = 1;
+    enterBettingPhase(ctx.room, true);
+  });
+
+  socket.on('top_up', () => {
+    const ctx = getBoundContext(socket);
+    if (!ctx || ctx.seat.score >= MIN_BET) return;
+
+    ctx.seat.score += 1000;
+    broadcastRoom(ctx.room);
+  });
+
+  socket.on('throw_reaction', (payload, ack) => {
+    const respond = (result) => {
+      if (typeof ack === 'function') ack(result);
+    };
+
+    const ctx = getBoundContext(socket);
+    if (!ctx) {
+      respond({ ok: false, error: 'Not in a room.' });
+      return;
+    }
+
+    const { room, seat } = ctx;
+    if (room.phase === 'lobby') {
+      respond({ ok: false, error: 'Start the match before throwing items.' });
+      return;
+    }
+
+    const { kind, targetId } = payload || {};
+    if (kind !== 'cake' && kind !== 'poop' && kind !== 'banana') {
+      respond({ ok: false, error: 'Invalid throwable item.' });
+      return;
+    }
+
+    const banker = room.players[room.bankerIndex];
+    const target = targetId
+      ? room.players.find((p) => p.id === targetId)
+      : banker;
+
+    if (!target) {
+      respond({ ok: false, error: 'Target player not found.' });
+      return;
+    }
+    if (target.id === seat.id) {
+      respond({ ok: false, error: 'Select another player as your target.' });
+      return;
+    }
+
+    const THROW_COOLDOWN_MS = 5000;
+    const THROW_DURATIONS = { banana: 2500, cake: 3000, poop: 3500 };
+    if (!room.lastThrowByPlayer) {
+      room.lastThrowByPlayer = new Map();
+    }
+
+    const now = Date.now();
+    const lastAt = room.lastThrowByPlayer.get(seat.id) || 0;
+    const elapsed = now - lastAt;
+    if (elapsed < THROW_COOLDOWN_MS) {
+      const cooldownMs = THROW_COOLDOWN_MS - elapsed;
+      respond({
+        ok: false,
+        error: `Please wait ${Math.ceil(cooldownMs / 1000)}s before throwing again.`,
+        cooldownMs,
+      });
+      return;
+    }
+
+    room.lastThrowByPlayer.set(seat.id, now);
+
+    const eventPayload = {
+      id: `rx-${now}-${Math.random().toString(36).slice(2, 7)}`,
+      kind,
+      fromId: seat.id,
+      fromName: seat.name,
+      targetId: target.id,
+      targetName: target.name,
+      bankerId: banker ? banker.id : target.id,
+      bankerName: banker ? banker.name : target.name,
+      durationMs: THROW_DURATIONS[kind],
+    };
+
+    broadcastRoom(room, 'reaction_event', eventPayload);
+    respond({ ok: true, cooldownMs: THROW_COOLDOWN_MS, event: eventPayload });
+  });
+
+  socket.on('disconnect', () => {
+    const ctx = getBoundContext(socket);
+    if (!ctx) return;
+
+    const { room, playerId, seat } = ctx;
+    socketBindings.delete(socket.id);
+
+    // Only mark disconnected if this socket is still the seat's active socket
+    if (seat.socketId !== socket.id) return;
+    seat.connected = false;
+    seat.socketId = null;
+    broadcastRoom(room);
+
+    // Keep room & seat alive for 2 minutes so switching to WhatsApp/SMS never destroys the room
+    cancelDisconnectTimer(room.code, playerId);
+    const key = `${room.code}:${playerId}`;
+    disconnectTimers.set(
+      key,
+      setTimeout(() => {
+        disconnectTimers.delete(key);
+        const latestRoom = rooms.get(room.code);
+        const latestSeat = latestRoom?.players.find((p) => p.id === playerId);
+        if (latestSeat && !latestSeat.connected) {
+          permanentlyRemovePlayer(room.code, playerId);
+        }
+      }, DISCONNECT_GRACE_MS)
+    );
+  });
+});
+
+// Serve built React frontend in production (single-server cloud deployment!)
+const distDir = path.resolve(__dirname, '..', 'dist');
+if (fs.existsSync(distDir)) {
+  app.use(express.static(distDir));
+  app.use((req, res, next) => {
+    if (req.path.startsWith('/socket.io') || req.path.startsWith('/api')) {
+      return next();
+    }
+    res.sendFile(path.join(distDir, 'index.html'));
+  });
+}
+
+server.listen(PORT, '0.0.0.0', () => {
+  console.log(`89 Legends Multiplayer Server running on http://0.0.0.0:${PORT}`);
+});

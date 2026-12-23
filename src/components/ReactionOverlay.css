@@ -1,0 +1,1286 @@
+/* ==========================================================================
+   Throw & React 3D Popup Menu + Banker Instant-Open Reaction Bar
+   ========================================================================== */
+
+.throw-menu-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 85;
+  background: rgba(4, 10, 18, 0.56);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  animation: throwBackdropIn 160ms ease-out forwards;
+}
+
+@keyframes throwBackdropIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.throw-menu {
+  width: min(410px, 100%);
+  border-radius: 20px;
+  padding: 16px 18px 18px;
+  background: linear-gradient(180deg, rgba(14, 28, 52, 0.98) 0%, rgba(8, 17, 34, 0.99) 100%);
+  border: 1.5px solid rgba(232, 201, 126, 0.55);
+  box-shadow:
+    0 22px 54px rgba(0, 0, 0, 0.72),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  animation: throwMenuPop 210ms cubic-bezier(0.22, 1.25, 0.36, 1) forwards;
+}
+
+@keyframes throwMenuPop {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.throw-menu__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.throw-menu__title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.08rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: var(--gold-bright);
+}
+
+.throw-menu__subtitle {
+  margin: 2px 0 0;
+  font-size: 0.72rem;
+  color: var(--text-secondary);
+}
+
+.throw-menu__close {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-primary);
+  font-size: 0.85rem;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 140ms ease, transform 140ms ease;
+}
+
+.throw-menu__close:hover {
+  background: rgba(255, 255, 255, 0.18);
+  transform: scale(1.06);
+}
+
+.throw-menu__disabled-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 11px;
+  border-radius: 12px;
+  background: rgba(226, 98, 98, 0.16);
+  border: 1px solid rgba(226, 98, 98, 0.48);
+  font-size: 0.74rem;
+  color: #ffd5d5;
+}
+
+.throw-menu__enable-btn {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid #f4d88c;
+  background: linear-gradient(180deg, #e7c268 0%, #b98c32 100%);
+  color: #1a1204;
+  font-size: 0.7rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.throw-menu__section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.throw-menu__label {
+  font-size: 0.68rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+}
+
+.throw-menu__items {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.throw-item-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 10px 6px 9px;
+  border-radius: 14px;
+  border: 1.5px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-primary);
+  cursor: pointer;
+  transition:
+    transform 150ms cubic-bezier(0.22, 1.3, 0.36, 1),
+    border-color 150ms ease,
+    background-color 150ms ease,
+    box-shadow 150ms ease;
+}
+
+.throw-item-card:hover {
+  transform: translateY(-3px);
+  background: rgba(232, 201, 126, 0.12);
+  border-color: rgba(232, 201, 126, 0.65);
+}
+
+.throw-item-card--selected {
+  transform: translateY(-2px);
+  background: rgba(232, 201, 126, 0.22);
+  border-color: var(--gold-bright);
+  box-shadow:
+    0 0 0 2px rgba(232, 201, 126, 0.32),
+    0 8px 18px rgba(0, 0, 0, 0.42);
+}
+
+.throw-item-card__img {
+  width: 52px;
+  height: 52px;
+  object-fit: contain;
+  filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.48));
+}
+
+.throw-item-card__name {
+  font-size: 0.82rem;
+  font-weight: 800;
+  color: #fff8e2;
+}
+
+.throw-item-card__tag {
+  font-size: 0.62rem;
+  color: var(--text-secondary);
+  text-align: center;
+  line-height: 1.2;
+}
+
+.throw-menu__targets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.throw-target-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px 5px 6px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-primary);
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 140ms ease, border-color 140ms ease, background-color 140ms ease;
+}
+
+.throw-target-pill:hover {
+  transform: translateY(-1px);
+  border-color: rgba(232, 201, 126, 0.65);
+}
+
+.throw-target-pill--selected {
+  border-color: var(--gold-bright);
+  background: rgba(232, 201, 126, 0.24);
+  color: #fff6dc;
+  box-shadow: 0 0 0 2px rgba(232, 201, 126, 0.28);
+}
+
+.throw-target-pill__dot {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: linear-gradient(145deg, #2d6b56 0%, #163a2e 100%);
+  border: 1px solid rgba(232, 201, 126, 0.55);
+  color: #fff;
+  font-size: 0.66rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.throw-target-pill__banker {
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #e8c97e 0%, #c0933d 100%);
+  color: #181005;
+  font-size: 0.6rem;
+  font-weight: 800;
+}
+
+.throw-menu__empty {
+  margin: 0;
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}
+
+.throw-menu__footer {
+  display: flex;
+  justify-content: stretch;
+}
+
+.throw-menu__submit {
+  width: 100%;
+  padding: 10px 16px;
+  font-size: 0.82rem;
+}
+
+/* Quick Banker Instant-Open Bar */
+.reaction-bar {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 16px;
+  background: rgba(10, 22, 17, 0.92);
+  border: 1px solid rgba(232, 201, 126, 0.48);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.46);
+}
+
+.reaction-bar__label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--gold-bright);
+  padding-left: 2px;
+}
+
+.reaction-bar__buttons {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.reaction-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 11px 3px 5px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--text-primary);
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition:
+    transform 140ms ease,
+    background-color 140ms ease,
+    border-color 140ms ease,
+    box-shadow 140ms ease;
+}
+
+.reaction-btn:hover {
+  transform: translateY(-2px);
+  background: rgba(232, 201, 126, 0.16);
+  border-color: rgba(232, 201, 126, 0.78);
+}
+
+.reaction-btn--selected {
+  background: rgba(232, 201, 126, 0.28);
+  border-color: var(--gold-bright);
+  color: #fff6dc;
+  box-shadow:
+    0 0 0 2px rgba(232, 201, 126, 0.38),
+    0 4px 12px rgba(0, 0, 0, 0.42);
+  transform: translateY(-1px);
+}
+
+.reaction-btn__photo {
+  width: 34px;
+  height: 34px;
+  object-fit: contain;
+  flex-shrink: 0;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.5));
+  transform-origin: center bottom;
+}
+
+/* Lively idle + excited animations on picker thumbnails */
+.reaction-btn__photo--cake {
+  animation: cakeIdle 2.2s ease-in-out infinite;
+}
+.reaction-btn__photo--poop {
+  animation: poopIdle 1.6s ease-in-out infinite;
+}
+.reaction-btn__photo--banana {
+  animation: bananaIdle 1.9s ease-in-out infinite;
+}
+
+.reaction-btn:hover .reaction-btn__photo--cake,
+.reaction-btn--selected .reaction-btn__photo--cake,
+.throw-item-card--selected .reaction-btn__photo--cake {
+  animation: cakeExcited 0.55s ease-in-out infinite;
+}
+
+.reaction-btn:hover .reaction-btn__photo--poop,
+.reaction-btn--selected .reaction-btn__photo--poop,
+.throw-item-card--selected .reaction-btn__photo--poop {
+  animation: poopAngryStomp 0.45s ease-in-out infinite;
+}
+
+.reaction-btn:hover .reaction-btn__photo--banana,
+.reaction-btn--selected .reaction-btn__photo--banana,
+.throw-item-card--selected .reaction-btn__photo--banana {
+  animation: bananaPanic 0.36s ease-in-out infinite;
+}
+
+@keyframes cakeIdle {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  50% { transform: translateY(-2px) rotate(-3deg); }
+}
+
+@keyframes cakeExcited {
+  0%, 100% { transform: scale(1, 1) rotate(-4deg); }
+  45% { transform: scale(1.12, 0.9) translateY(-3px) rotate(5deg); }
+  75% { transform: scale(0.95, 1.08) translateY(0) rotate(-3deg); }
+}
+
+@keyframes poopIdle {
+  0%, 100% { transform: translateY(0) scale(1); }
+  50% { transform: translateY(-2px) scale(1.04, 0.96); }
+}
+
+@keyframes poopAngryStomp {
+  0%, 100% { transform: translateY(0) rotate(0deg) scale(1.06, 0.92); }
+  35% { transform: translateY(-4px) rotate(-7deg) scale(0.96, 1.08); }
+  70% { transform: translateY(-3px) rotate(7deg) scale(1.02, 1.02); }
+}
+
+@keyframes bananaIdle {
+  0%, 100% { transform: rotate(-4deg); }
+  50% { transform: rotate(5deg); }
+}
+
+@keyframes bananaPanic {
+  0%, 100% { transform: translate(0, 0) rotate(-9deg) scale(1.05); }
+  25% { transform: translate(-1.5px, -2px) rotate(8deg) scale(1.08); }
+  50% { transform: translate(1.5px, -1px) rotate(-8deg) scale(1.04); }
+  75% { transform: translate(-1px, -2px) rotate(10deg) scale(1.09); }
+}
+
+.reaction-throw-btn {
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 1px solid #f4d88c;
+  background: linear-gradient(180deg, #e7c268 0%, #b98c32 100%);
+  color: #1a1204;
+  font-family: var(--font-ui);
+  font-size: 0.76rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.38);
+  transition: transform 140ms ease, filter 140ms ease, opacity 140ms ease;
+}
+
+.reaction-throw-btn:hover:not(:disabled) {
+  transform: translateY(-1px) scale(1.03);
+  filter: brightness(1.08);
+}
+
+.reaction-throw-btn:active:not(:disabled) {
+  transform: scale(0.95);
+}
+
+.reaction-throw-btn:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+  filter: grayscale(0.35);
+}
+
+/* ==========================================================================
+   3D Stage, Curved Trajectory Flight & Target-Avatar Impact Effects
+   ========================================================================== */
+
+.reaction-stage {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 42;
+  overflow: visible;
+  perspective: 1100px;
+}
+
+.reaction-flight {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+  pointer-events: none;
+}
+
+.reaction-projectile,
+.reaction-trail {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  transform-style: preserve-3d;
+  will-change: transform, opacity;
+}
+
+.reaction-projectile__img {
+  display: block;
+  width: clamp(68px, 9.5vw, 94px);
+  height: clamp(68px, 9.5vw, 94px);
+  margin-left: calc(clamp(68px, 9.5vw, 94px) * -0.5);
+  margin-top: calc(clamp(68px, 9.5vw, 94px) * -0.5);
+  object-fit: contain;
+  filter: drop-shadow(0 18px 18px rgba(0, 0, 0, 0.58));
+}
+
+/* ---------- 1. BANANA TORNADO (2.5s: 0.0-1.0s flight+slowmo, 1.0-1.5s explosion, 1.5-2.5s reaction) ---------- */
+.reaction-projectile--banana {
+  animation: flyBananaTornado 1000ms cubic-bezier(0.22, 0.84, 0.34, 1) forwards;
+}
+
+.reaction-trail--banana.reaction-trail--1 {
+  opacity: 0;
+  filter: blur(2px) drop-shadow(0 0 14px rgba(255, 224, 59, 0.9));
+  animation: flyBananaTrail 960ms cubic-bezier(0.22, 0.84, 0.34, 1) 45ms forwards;
+}
+
+.reaction-trail--banana.reaction-trail--2 {
+  opacity: 0;
+  filter: blur(5px) drop-shadow(0 0 18px rgba(255, 196, 30, 0.85));
+  animation: flyBananaTrailSoft 940ms cubic-bezier(0.22, 0.84, 0.34, 1) 95ms forwards;
+}
+
+@keyframes flyBananaTornado {
+  0% {
+    opacity: 0;
+    transform: translate3d(var(--p0-x), var(--p0-y), 0px) scale(0.55) rotateX(10deg) rotateY(0deg) rotateZ(0deg);
+  }
+  12% {
+    opacity: 1;
+  }
+  30% {
+    opacity: 1;
+    transform: translate3d(var(--p25-x), var(--p25-y), 32px) scale(1.12, 0.9) rotateX(65deg) rotateY(220deg) rotateZ(360deg);
+  }
+  58% {
+    opacity: 1;
+    transform: translate3d(var(--p50-x), var(--p50-y), 58px) scale(1.38, 0.88) rotateX(140deg) rotateY(520deg) rotateZ(840deg);
+  }
+  78% {
+    opacity: 1;
+    transform: translate3d(var(--p75-x), var(--p75-y), 38px) scale(1.25, 1.06) rotateX(185deg) rotateY(720deg) rotateZ(1260deg);
+  }
+  /* Brief slow-motion anticipation right before impact (78% -> 93%) */
+  92% {
+    opacity: 1;
+    transform: translate3d(var(--p90-x), var(--p90-y), 24px) scale(1.32) rotateX(205deg) rotateY(780deg) rotateZ(1390deg);
+  }
+  97% {
+    opacity: 1;
+    transform: translate3d(var(--to-x), var(--to-y), 6px) scale(1.08, 0.9) rotateX(215deg) rotateY(810deg) rotateZ(1440deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--to-x), var(--to-y), 0px) scale(1.48, 0.58) rotateX(220deg) rotateY(820deg) rotateZ(1480deg);
+  }
+}
+
+@keyframes flyBananaTrail {
+  0% { opacity: 0; transform: translate3d(var(--p0-x), var(--p0-y), 0px) scale(0.45) rotateZ(0deg); }
+  25% { opacity: 0.55; transform: translate3d(var(--p25-x), var(--p25-y), 24px) scale(0.92) rotateZ(320deg); }
+  60% { opacity: 0.45; transform: translate3d(var(--p50-x), var(--p50-y), 44px) scale(1.16) rotateZ(780deg); }
+  85% { opacity: 0.28; transform: translate3d(var(--p75-x), var(--p75-y), 24px) scale(0.98) rotateZ(1160deg); }
+  100% { opacity: 0; transform: translate3d(var(--to-x), var(--to-y), 0px) scale(0.7) rotateZ(1380deg); }
+}
+
+@keyframes flyBananaTrailSoft {
+  0% { opacity: 0; transform: translate3d(var(--p0-x), var(--p0-y), 0px) scale(0.38) rotateZ(0deg); }
+  30% { opacity: 0.34; transform: translate3d(var(--p25-x), var(--p25-y), 16px) scale(0.8) rotateZ(280deg); }
+  65% { opacity: 0.26; transform: translate3d(var(--p50-x), var(--p50-y), 32px) scale(1.0) rotateZ(700deg); }
+  100% { opacity: 0; transform: translate3d(var(--to-x), var(--to-y), 0px) scale(0.55) rotateZ(1240deg); }
+}
+
+/* ---------- 2. CAKE BOMB (3.0s: 0.0-1.12s rocket+blur+slowmo, 1.12-1.75s explosion, 1.75-3.0s cream) ---------- */
+.reaction-projectile--cake {
+  animation: flyCakeBomb 1120ms linear forwards;
+}
+
+.reaction-trail--cake.reaction-trail--1 {
+  opacity: 0;
+  filter: blur(2px) drop-shadow(0 0 14px rgba(255, 130, 190, 0.9));
+  animation: flyCakeTrail 1040ms ease-out 50ms forwards;
+}
+
+.reaction-trail--cake.reaction-trail--2 {
+  opacity: 0;
+  filter: blur(5px) drop-shadow(0 0 18px rgba(100, 210, 255, 0.85));
+  animation: flyCakeTrailSoft 1000ms ease-out 105ms forwards;
+}
+
+@keyframes flyCakeTrail {
+  0% { opacity: 0; transform: translate3d(var(--p0-x), var(--p0-y), 0px) scale(0.5) rotateZ(0deg); }
+  28% { opacity: 0.52; transform: translate3d(var(--p25-x), var(--p25-y), 24px) scale(0.95) rotateZ(180deg); }
+  62% { opacity: 0.42; transform: translate3d(var(--p50-x), var(--p50-y), 44px) scale(1.18) rotateZ(420deg); }
+  100% { opacity: 0; transform: translate3d(var(--to-x), var(--to-y), 0px) scale(0.75) rotateZ(720deg); }
+}
+
+@keyframes flyCakeTrailSoft {
+  0% { opacity: 0; transform: translate3d(var(--p0-x), var(--p0-y), 0px) scale(0.4) rotateZ(0deg); }
+  32% { opacity: 0.34; transform: translate3d(var(--p25-x), var(--p25-y), 14px) scale(0.82) rotateZ(160deg); }
+  66% { opacity: 0.24; transform: translate3d(var(--p50-x), var(--p50-y), 30px) scale(1.04) rotateZ(380deg); }
+  100% { opacity: 0; transform: translate3d(var(--to-x), var(--to-y), 0px) scale(0.6) rotateZ(660deg); }
+}
+
+@keyframes flyCakeBomb {
+  0% {
+    opacity: 0;
+    transform: translate3d(var(--p0-x), var(--p0-y), 0px) scale(0.62) rotateX(-16deg) rotateY(0deg) rotateZ(-22deg);
+  }
+  10% { opacity: 1; }
+  26% {
+    opacity: 1;
+    filter: blur(0.8px);
+    transform: translate3d(var(--p25-x), var(--p25-y), 32px) scale(1.12) rotateX(28deg) rotateY(190deg) rotateZ(180deg);
+  }
+  48% {
+    opacity: 1;
+    filter: blur(1.2px);
+    transform: translate3d(var(--p50-x), var(--p50-y), 58px) scale(1.38) rotateX(-24deg) rotateY(380deg) rotateZ(360deg);
+  }
+  65% {
+    opacity: 1;
+    filter: blur(0.5px);
+    transform: translate3d(var(--p75-x), var(--p75-y), 40px) scale(1.44) rotateX(22deg) rotateY(500deg) rotateZ(480deg);
+  }
+  /* Dramatic slow-motion approach before massive explosion (65% -> 90%) */
+  80% {
+    opacity: 1;
+    filter: blur(0px);
+    transform: translate3d(var(--p90-x), var(--p90-y), 30px) scale(1.48) rotateX(32deg) rotateY(535deg) rotateZ(520deg);
+  }
+  91% {
+    opacity: 1;
+    transform: translate3d(var(--p90-x), var(--p90-y), 24px) scale(1.52) rotateX(22deg) rotateY(555deg) rotateZ(540deg);
+  }
+  97% {
+    opacity: 1;
+    transform: translate3d(var(--to-x), var(--to-y), 4px) scale(1.28, 0.8) rotateX(0deg) rotateY(580deg) rotateZ(560deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--to-x), var(--to-y), 0px) scale(1.65, 0.54) rotateX(0deg) rotateY(580deg) rotateZ(560deg);
+  }
+}
+
+/* Pre-impact Slow-Mo Halo (Banana Tornado & Cake Bomb) */
+.slowmo-halo {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 96px;
+  height: 96px;
+  margin-left: -48px;
+  margin-top: -48px;
+  border-radius: 50%;
+  opacity: 0;
+}
+
+.slowmo-halo--banana {
+  border: 3px solid rgba(255, 224, 59, 0.9);
+  background: radial-gradient(circle, rgba(255, 232, 96, 0.35) 0%, transparent 72%);
+  animation: slowMoHalo 260ms ease-in-out 760ms forwards;
+}
+
+.slowmo-halo--cake {
+  border: 3px solid rgba(255, 190, 220, 0.92);
+  background: radial-gradient(circle, rgba(255, 180, 218, 0.36) 0%, transparent 72%);
+  animation: slowMoHalo 360ms ease-in-out 760ms forwards;
+}
+
+@keyframes slowMoHalo {
+  0% { opacity: 0; transform: translate3d(var(--p90-x), var(--p90-y), 14px) scale(0.55); }
+  40% { opacity: 0.94; transform: translate3d(var(--p90-x), var(--p90-y), 24px) scale(1.24); }
+  85% { opacity: 0.72; transform: translate3d(var(--p90-x), var(--p90-y), 20px) scale(1.36); }
+  100% { opacity: 0; transform: translate3d(var(--to-x), var(--to-y), 0px) scale(0.5); }
+}
+
+/* ---------- 3. POO APOCALYPSE (3.5s: 0.0-1.26s wobble+shadow+slowmo, 1.26-2.0s giant splash, 2.0-3.5s reaction) ---------- */
+.reaction-projectile--poop {
+  animation: flyPooApocalypse 1260ms cubic-bezier(0.24, 0.8, 0.34, 1) forwards;
+}
+
+.reaction-trail--poop.reaction-trail--1 {
+  opacity: 0;
+  filter: blur(2px) drop-shadow(0 0 12px rgba(154, 198, 42, 0.85));
+  animation: flyPoopTrail 1180ms ease-out 55ms forwards;
+}
+
+.reaction-trail--poop.reaction-trail--2 {
+  opacity: 0;
+  filter: blur(5px) drop-shadow(0 0 16px rgba(120, 72, 22, 0.85));
+  animation: flyPoopTrailSoft 1140ms ease-out 110ms forwards;
+}
+
+@keyframes flyPoopTrail {
+  0% { opacity: 0; transform: translate3d(var(--p0-x), var(--p0-y), 0px) scale(0.52); }
+  28% { opacity: 0.48; transform: translate3d(var(--p25-x), var(--p25-y), 20px) scale(0.92); }
+  62% { opacity: 0.4; transform: translate3d(var(--p50-x), var(--p50-y), 38px) scale(1.16); }
+  100% { opacity: 0; transform: translate3d(var(--to-x), var(--to-y), 0px) scale(0.72); }
+}
+
+@keyframes flyPoopTrailSoft {
+  0% { opacity: 0; transform: translate3d(var(--p0-x), var(--p0-y), 0px) scale(0.42); }
+  32% { opacity: 0.3; transform: translate3d(var(--p25-x), var(--p25-y), 12px) scale(0.8); }
+  66% { opacity: 0.24; transform: translate3d(var(--p50-x), var(--p50-y), 26px) scale(0.98); }
+  100% { opacity: 0; transform: translate3d(var(--to-x), var(--to-y), 0px) scale(0.58); }
+}
+
+.poop-target-shadow {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 84px;
+  height: 30px;
+  margin-left: -42px;
+  margin-top: -12px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(12, 8, 4, 0.72) 0%, rgba(12, 8, 4, 0.2) 65%, transparent 100%);
+  opacity: 0;
+  animation: poopShadowGrow 900ms ease-in 380ms forwards;
+}
+
+@keyframes poopShadowGrow {
+  0% { opacity: 0; transform: translate3d(var(--to-x), calc(var(--to-y) + 22px), 0px) scale(0.3); }
+  65% { opacity: 0.85; transform: translate3d(var(--to-x), calc(var(--to-y) + 22px), 0px) scale(1.15); }
+  92% { opacity: 0.92; transform: translate3d(var(--to-x), calc(var(--to-y) + 22px), 0px) scale(1.38); }
+  100% { opacity: 0; transform: translate3d(var(--to-x), calc(var(--to-y) + 22px), 0px) scale(1.5); }
+}
+
+@keyframes flyPooApocalypse {
+  0% {
+    opacity: 0;
+    transform: translate3d(var(--p0-x), var(--p0-y), 0px) scale(0.7, 0.85) rotateX(0deg) rotateY(0deg) rotateZ(-20deg);
+  }
+  12% {
+    opacity: 1;
+    transform: translate3d(var(--p0-x), var(--p0-y), 14px) scale(0.95, 1.24) rotateX(24deg) rotateY(80deg) rotateZ(18deg);
+  }
+  30% {
+    opacity: 1;
+    transform: translate3d(var(--p25-x), calc(var(--p25-y) - 12px), 38px) scale(1.32, 0.92) rotateX(-28deg) rotateY(200deg) rotateZ(-28deg);
+  }
+  48% {
+    opacity: 1;
+    transform: translate3d(var(--p50-x), calc(var(--p50-y) + 12px), 26px) scale(1.06, 1.32) rotateX(22deg) rotateY(320deg) rotateZ(26deg);
+  }
+  68% {
+    opacity: 1;
+    transform: translate3d(var(--p75-x), calc(var(--p75-y) - 14px), 46px) scale(1.42, 0.94) rotateX(-32deg) rotateY(460deg) rotateZ(-24deg);
+  }
+  /* Brief slow-motion pause right over target before slam (68% -> 90%) */
+  86% {
+    opacity: 1;
+    transform: translate3d(var(--p90-x), calc(var(--p90-y) + 4px), 28px) scale(1.46, 1.08) rotateX(18deg) rotateY(520deg) rotateZ(12deg);
+  }
+  96% {
+    opacity: 1;
+    transform: translate3d(var(--to-x), var(--to-y), 4px) scale(1.4, 0.72) rotateX(0deg) rotateY(540deg) rotateZ(0deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--to-x), var(--to-y), 0px) scale(1.68, 0.54) rotateX(0deg) rotateY(540deg) rotateZ(0deg);
+  }
+}
+
+/* ==========================================================================
+   Target-Avatar Impact Container (pinned directly at --to-x, --to-y)
+   ========================================================================== */
+
+.reaction-impact {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  transform: translate3d(var(--to-x), var(--to-y), 0px);
+  transform-style: preserve-3d;
+}
+
+/* Cartoon Impact Flash */
+.impact-flash {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 110px;
+  height: 110px;
+  border-radius: 50%;
+  opacity: 0;
+  transform: translate(-50%, -50%) scale(0.3);
+}
+
+.impact-flash--banana {
+  background: radial-gradient(circle, rgba(255, 250, 170, 0.98) 0%, rgba(255, 214, 40, 0.6) 55%, transparent 100%);
+  animation: impactFlashBurst 340ms ease-out 980ms forwards;
+}
+
+.impact-flash--cake {
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.98) 0%, rgba(255, 176, 216, 0.65) 55%, transparent 100%);
+  animation: impactFlashBurst 380ms ease-out 1100ms forwards;
+}
+
+.impact-flash--poop {
+  background: radial-gradient(circle, rgba(210, 240, 90, 0.9) 0%, rgba(138, 80, 24, 0.65) 55%, transparent 100%);
+  animation: impactFlashBurst 400ms ease-out 1240ms forwards;
+}
+
+@keyframes impactFlashBurst {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.25); }
+  25% { opacity: 1; transform: translate(-50%, -50%) scale(1.45); }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(2.1); }
+}
+
+/* Expanding Impact Shockwave Ring */
+.reaction-ring {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 5px solid var(--gold-bright);
+  opacity: 0;
+  transform: translate(-50%, -50%) scale(0.3);
+}
+
+.reaction-ring--banana {
+  border-color: #ffe03b;
+  box-shadow: 0 0 26px rgba(255, 224, 59, 0.92);
+  animation: impactRing 620ms cubic-bezier(0.16, 1, 0.3, 1) 990ms forwards;
+}
+
+.reaction-ring--cake {
+  border-color: #ff9ec4;
+  box-shadow: 0 0 28px rgba(255, 158, 196, 0.94);
+  animation: impactRing 720ms cubic-bezier(0.16, 1, 0.3, 1) 1110ms forwards;
+}
+
+.reaction-ring--poop {
+  border-color: #b4d936;
+  box-shadow: 0 0 26px rgba(180, 217, 54, 0.92);
+  animation: impactRing 760ms cubic-bezier(0.16, 1, 0.3, 1) 1250ms forwards;
+}
+
+@keyframes impactRing {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.35); }
+  18% { opacity: 0.98; }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(5.6); border-width: 1px; }
+}
+
+/* ---- Item-Specific Avatar Surface Splat / Cream Cover / Brown Splash + Smoke ---- */
+
+/* Banana Yellow Cartoon Explosion -> slides down & vanishes */
+.banana-yellow-splat {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 92px;
+  height: 86px;
+  border-radius: 46% 54% 48% 52% / 55% 43% 57% 45%;
+  background: radial-gradient(circle at 38% 36%, #fff9b0 0%, #ffe03b 48%, #f2b705 88%, rgba(214, 148, 0, 0.9) 100%);
+  box-shadow:
+    0 8px 20px rgba(0, 0, 0, 0.48),
+    inset 0 3px 8px rgba(255, 255, 255, 0.72);
+  opacity: 0;
+  animation: bananaSplatSlide 1460ms cubic-bezier(0.22, 1, 0.36, 1) 995ms forwards;
+}
+
+@keyframes bananaSplatSlide {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.25) rotate(-18deg); }
+  12% { opacity: 0.98; transform: translate(-50%, -50%) scale(1.32, 0.8) rotate(8deg); }
+  26% { opacity: 0.96; transform: translate(-50%, -48%) scale(0.98, 1.08) rotate(-4deg); }
+  62% { opacity: 0.92; transform: translate(-50%, -32%) scale(0.98, 1.14) rotate(2deg); }
+  100% { opacity: 0; transform: translate(-50%, 34px) scale(0.74, 1.24) rotate(6deg); }
+}
+
+/* Cake Bomb Cream Cover temporarily covering Target Avatar */
+.cake-cream-cover {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 106px;
+  height: 96px;
+  border-radius: 52% 48% 56% 44% / 48% 54% 46% 52%;
+  background: radial-gradient(circle at 32% 30%, #ffffff 0%, #fff7ee 38%, #ffc6de 74%, #ff8cb8 100%);
+  border: 2px solid rgba(255, 255, 255, 0.86);
+  box-shadow:
+    0 10px 26px rgba(0, 0, 0, 0.5),
+    inset 0 4px 10px rgba(255, 255, 255, 0.92);
+  opacity: 0;
+  animation: cakeCreamCover 1850ms cubic-bezier(0.2, 1, 0.34, 1) 1115ms forwards;
+}
+
+.cake-cream-drip {
+  position: absolute;
+  bottom: -10px;
+  width: 15px;
+  height: 24px;
+  border-radius: 50% 50% 60% 60%;
+  background: linear-gradient(180deg, #fff6ee 0%, #ffb5d2 100%);
+  box-shadow: 0 3px 6px rgba(0, 0, 0, 0.3);
+}
+
+.cake-cream-drip--1 { left: 16px; height: 26px; }
+.cake-cream-drip--2 { left: 45px; height: 34px; bottom: -16px; }
+.cake-cream-drip--3 { right: 16px; height: 22px; }
+
+@keyframes cakeCreamCover {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.2) rotate(-12deg); }
+  12% { opacity: 0.98; transform: translate(-50%, -50%) scale(1.32, 0.82) rotate(5deg); }
+  26% { opacity: 0.96; transform: translate(-50%, -48%) scale(1.04, 1.04) rotate(0deg); }
+  72% { opacity: 0.94; transform: translate(-50%, -38%) scale(1.02, 1.12) rotate(0deg); }
+  100% { opacity: 0; transform: translate(-50%, -14%) scale(0.84, 1.18) rotate(0deg); }
+}
+
+/* Poo Apocalypse Giant Brown Splash + Cartoon Smoke Clouds */
+.poop-brown-splash {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 102px;
+  height: 92px;
+  border-radius: 54% 46% 52% 48% / 44% 56% 46% 54%;
+  background: radial-gradient(circle at 42% 38%, #a66228 0%, #7d4314 58%, #542a0a 100%);
+  border: 2.5px solid rgba(180, 217, 54, 0.72);
+  box-shadow:
+    0 10px 22px rgba(0, 0, 0, 0.56),
+    inset 0 3px 8px rgba(255, 224, 178, 0.28);
+  opacity: 0;
+  animation: poopSplashPop 2180ms cubic-bezier(0.22, 1, 0.36, 1) 1255ms forwards;
+}
+
+.poop-smoke-cloud {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(196, 232, 62, 0.85) 0%, rgba(124, 158, 30, 0.45) 65%, transparent 100%);
+  filter: blur(2px);
+  opacity: 0;
+}
+
+.poop-smoke-cloud--1 {
+  animation: smokeRiseLeft 1600ms ease-out 1265ms forwards;
+}
+
+.poop-smoke-cloud--2 {
+  animation: smokeRiseRight 1600ms ease-out 1310ms forwards;
+}
+
+@keyframes smokeRiseLeft {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.4); }
+  22% { opacity: 0.9; transform: translate(-92px, -58px) scale(1.25); }
+  100% { opacity: 0; transform: translate(-112px, -96px) scale(1.7); }
+}
+
+@keyframes smokeRiseRight {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.4); }
+  22% { opacity: 0.9; transform: translate(38px, -62px) scale(1.3); }
+  100% { opacity: 0; transform: translate(58px, -98px) scale(1.75); }
+}
+
+@keyframes poopSplashPop {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.22) rotate(12deg); }
+  12% { opacity: 0.96; transform: translate(-50%, -50%) scale(1.34, 0.78) rotate(-6deg); }
+  26% { opacity: 0.94; transform: translate(-50%, -48%) scale(0.98, 1.08) rotate(3deg); }
+  76% { opacity: 0.9; transform: translate(-50%, -44%) scale(1.04, 0.98) rotate(0deg); }
+  100% { opacity: 0; transform: translate(-50%, -26%) scale(0.74) rotate(0deg); }
+}
+
+/* ---- 12-Particle Gravity Explosions (Banana Peels, Cherries & Sprinkles, Bouncing Poo) ---- */
+
+.reaction-particles {
+  position: absolute;
+  left: 0;
+  top: 0;
+}
+
+.reaction-particle {
+  position: absolute;
+  left: 0;
+  top: 0;
+  opacity: 0;
+}
+
+/* Banana Tornado: scattered banana peels + bright yellow stars falling with gravity */
+.reaction-particle--banana {
+  width: 18px;
+  height: 18px;
+  background: #ffe03b;
+  clip-path: polygon(50% 0%, 63% 35%, 100% 38%, 72% 60%, 82% 96%, 50% 75%, 18% 96%, 28% 60%, 0% 38%, 37% 35%);
+  filter: drop-shadow(0 2px 5px rgba(0, 0, 0, 0.45));
+  animation: particleExplodeBanana 1280ms cubic-bezier(0.18, 0.9, 0.28, 1) calc(995ms + var(--p-delay, 0ms)) forwards;
+}
+.reaction-particle--banana.reaction-particle--v1 {
+  /* Crescent banana peel shard */
+  width: 18px;
+  height: 10px;
+  border-radius: 50%;
+  clip-path: none;
+  background: transparent;
+  box-shadow: 0 5px 0 2px #ffe03b;
+}
+.reaction-particle--banana.reaction-particle--v2 {
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  clip-path: none;
+  background: #fff59d;
+}
+.reaction-particle--banana.reaction-particle--v3 {
+  width: 15px;
+  height: 15px;
+  background: #ffaa1d;
+}
+
+/* Cake Bomb: pink/white/yellow cream splashes, flying cherries & sprinkles */
+.reaction-particle--cake {
+  width: 16px;
+  height: 16px;
+  border-radius: 50% 42% 55% 48%;
+  background: #ff9ec4;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.35);
+  animation: particleFallCake 1560ms cubic-bezier(0.2, 0.84, 0.35, 1) calc(1115ms + var(--p-delay, 0ms)) forwards;
+}
+.reaction-particle--cake.reaction-particle--v1 {
+  width: 18px;
+  height: 13px;
+  background: #fff7eb;
+}
+.reaction-particle--cake.reaction-particle--v2 {
+  /* Flying bright red cherry */
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #ff8fa3 0%, #e01e37 70%, #9e0b22 100%);
+}
+.reaction-particle--cake.reaction-particle--v3 {
+  /* Colorful yellow sprinkle */
+  width: 14px;
+  height: 6px;
+  border-radius: 999px;
+  background: #ffe03b;
+}
+
+/* Poo Apocalypse: bouncing poo droplets & stink clouds falling with gravity */
+.reaction-particle--poop {
+  width: 16px;
+  height: 16px;
+  border-radius: 55% 42% 50% 48%;
+  background: #8a4b14;
+  box-shadow: 0 3px 6px rgba(0, 0, 0, 0.4);
+  animation: particleBouncePoop 1650ms cubic-bezier(0.22, 0.88, 0.34, 1) calc(1255ms + var(--p-delay, 0ms)) forwards;
+}
+.reaction-particle--poop.reaction-particle--v1 {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(196, 232, 62, 0.92) 0%, rgba(124, 158, 30, 0.5) 70%, transparent 100%);
+  box-shadow: none;
+}
+.reaction-particle--poop.reaction-particle--v2 {
+  width: 13px;
+  height: 13px;
+  background: #61320b;
+}
+.reaction-particle--poop.reaction-particle--v3 {
+  width: 14px;
+  height: 14px;
+  background: #a66228;
+}
+
+@keyframes particleExplodeBanana {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.25) rotate(0deg); }
+  16% { opacity: 1; transform: translate(calc(-50% + var(--dx) * 0.72), calc(-50% + var(--dy) * 0.72)) scale(1.3) rotate(calc(var(--rot) * 0.6)); }
+  52% { opacity: 0.95; transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(1.05) rotate(var(--rot)); }
+  100% { opacity: 0; transform: translate(calc(-50% + var(--dx) * 1.15), calc(-50% + var(--dy) + var(--fall-y, 68px))) scale(0.4) rotate(calc(var(--rot) * 1.6)); }
+}
+
+@keyframes particleFallCake {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.25) rotate(0deg); }
+  16% { opacity: 1; transform: translate(calc(-50% + var(--dx) * 0.75), calc(-50% + var(--dy) * 0.75)) scale(1.28) rotate(calc(var(--rot) * 0.5)); }
+  44% { opacity: 0.96; transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy) + 10px)) scale(1.02) rotate(var(--rot)); }
+  100% { opacity: 0; transform: translate(calc(-50% + var(--dx) * 1.1), calc(-50% + var(--dy) + var(--fall-y, 78px))) scale(0.45) rotate(calc(var(--rot) * 1.5)); }
+}
+
+@keyframes particleBouncePoop {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.25); }
+  18% { opacity: 1; transform: translate(calc(-50% + var(--dx) * 0.7), calc(-50% + var(--dy) * 0.7 - 14px)) scale(1.24, 0.86); }
+  44% { opacity: 0.96; transform: translate(calc(-50% + var(--dx) * 0.95), calc(-50% + var(--dy) + 16px)) scale(0.88, 1.18); }
+  66% { opacity: 0.88; transform: translate(calc(-50% + var(--dx) * 1.08), calc(-50% + var(--dy) - 4px)) scale(1.08, 0.9); }
+  100% { opacity: 0; transform: translate(calc(-50% + var(--dx) * 1.15), calc(-50% + var(--dy) + var(--fall-y, 78px))) scale(0.42); }
+}
+
+/* ---- Post-Impact Animated Item + Comic Attack Callout Badge ---- */
+
+.reaction-splat {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 13px 7px;
+  border-radius: 16px;
+  background: rgba(10, 22, 16, 0.92);
+  border: 2px solid var(--gold-bright);
+  box-shadow: 0 16px 32px rgba(0, 0, 0, 0.68);
+  white-space: nowrap;
+  opacity: 0;
+}
+
+.reaction-splat--banana {
+  border-color: #ffe03b;
+  animation: bananaSlideOut 1460ms cubic-bezier(0.22, 1, 0.36, 1) 1000ms forwards;
+}
+
+.reaction-splat--cake {
+  border-color: #ff9ec4;
+  animation: cakeCreamBadge 1840ms cubic-bezier(0.22, 1, 0.36, 1) 1120ms forwards;
+}
+
+.reaction-splat--poop {
+  border-color: #b4d936;
+  animation: poopReactionBadge 2180ms cubic-bezier(0.22, 1, 0.36, 1) 1260ms forwards;
+}
+
+.reaction-splat__img {
+  width: 60px;
+  height: 60px;
+  object-fit: contain;
+  filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.52));
+  transform-origin: center bottom;
+}
+
+.reaction-splat__img--banana {
+  animation: impactSquashBanana 0.52s ease-out 1010ms 2;
+}
+
+.reaction-splat__img--cake {
+  animation: impactSquashCake 0.62s ease-out 1130ms 2;
+}
+
+.reaction-splat__img--poop {
+  animation: impactWobblePoop 0.48s ease-in-out 1270ms 3;
+}
+
+@keyframes bananaSlideOut {
+  0% { opacity: 0; transform: translate(-50%, -44%) scale(0.35) rotate(-14deg); }
+  14% { opacity: 1; transform: translate(-50%, -48%) scale(1.22, 0.84) rotate(6deg); }
+  28% { opacity: 1; transform: translate(-50%, -44%) scale(0.98, 1.04) rotate(-2deg); }
+  62% { opacity: 1; transform: translate(-50%, -26%) scale(1) rotate(3deg); }
+  100% { opacity: 0; transform: translate(-50%, 38px) scale(0.82) rotate(12deg); }
+}
+
+@keyframes cakeCreamBadge {
+  0% { opacity: 0; transform: translate(-50%, -42%) scale(0.32) rotate(-10deg); }
+  14% { opacity: 1; transform: translate(-50%, -48%) scale(1.2, 0.86) rotate(4deg); }
+  28% { opacity: 1; transform: translate(-50%, -44%) scale(0.98, 1.04) rotate(0deg); }
+  78% { opacity: 1; transform: translate(-50%, -40%) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -18%) scale(0.86); }
+}
+
+@keyframes poopReactionBadge {
+  0% { opacity: 0; transform: translate(-50%, -36%) scale(0.3) rotate(12deg); }
+  14% { opacity: 1; transform: translate(-50%, -44%) scale(1.22, 0.82) rotate(-7deg); }
+  28% { opacity: 1; transform: translate(-50%, -40%) scale(0.95, 1.08) rotate(4deg); }
+  80% { opacity: 1; transform: translate(-50%, -40%) scale(1) rotate(0deg); }
+  100% { opacity: 0; transform: translate(-50%, -28%) scale(0.84); }
+}
+
+@keyframes impactSquashBanana {
+  0% { transform: scale(1.42, 0.56) rotate(-18deg); }
+  45% { transform: scale(0.9, 1.14) rotate(12deg); }
+  100% { transform: scale(1, 1) rotate(4deg); }
+}
+
+@keyframes impactSquashCake {
+  0% { transform: scale(1.45, 0.58) rotate(-8deg); }
+  35% { transform: scale(0.86, 1.18) rotate(6deg); }
+  65% { transform: scale(1.08, 0.94) rotate(-3deg); }
+  100% { transform: scale(1, 1) rotate(0deg); }
+}
+
+@keyframes impactWobblePoop {
+  0%, 100% { transform: scale(1.08, 0.92) rotate(0deg); }
+  25% { transform: scale(0.94, 1.12) translateY(-5px) rotate(-10deg); }
+  50% { transform: scale(1.16, 0.84) translateY(2px) rotate(8deg); }
+  75% { transform: scale(0.96, 1.06) translateY(-3px) rotate(-6deg); }
+}
+
+.reaction-splat__word {
+  font-family: var(--font-display);
+  font-size: 0.94rem;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  color: var(--gold-bright);
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.72);
+}
+
+.reaction-splat__from {
+  font-size: 0.66rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+/* ==========================================================================
+   Mobile Performance & Layout Optimization
+   ========================================================================== */
+
+@media (max-width: 640px) {
+  .throw-menu {
+    padding: 14px 14px 16px;
+    gap: 11px;
+  }
+
+  .throw-item-card__img {
+    width: 42px;
+    height: 42px;
+  }
+
+  .throw-item-card__name {
+    font-size: 0.74rem;
+  }
+
+  .throw-item-card__tag {
+    font-size: 0.56rem;
+  }
+
+  /* Trim secondary trail & extra particles on smaller mobile GPUs for smooth 60 FPS */
+  .reaction-trail--2,
+  .reaction-particle--v3 {
+    display: none;
+  }
+
+  .reaction-projectile__img {
+    width: 60px;
+    height: 60px;
+    margin-left: -30px;
+    margin-top: -30px;
+  }
+
+  .reaction-splat__img {
+    width: 46px;
+    height: 46px;
+  }
+
+  .cake-cream-cover {
+    width: 82px;
+    height: 76px;
+  }
+
+  .banana-yellow-splat,
+  .poop-brown-splash {
+    width: 72px;
+    height: 68px;
+  }
+
+  .reaction-bar {
+    gap: 5px;
+    padding: 5px 8px;
+  }
+
+  .reaction-bar__label {
+    font-size: 0.64rem;
+  }
+
+  .reaction-btn {
+    padding: 2px 8px 2px 4px;
+    font-size: 0.7rem;
+  }
+
+  .reaction-btn__photo {
+    width: 28px;
+    height: 28px;
+  }
+
+  .reaction-throw-btn {
+    padding: 5px 10px;
+    font-size: 0.7rem;
+  }
+}
+
+/* ==========================================================================
+   Reduced-Motion Accessibility Support
+   ========================================================================== */
+
+@media (prefers-reduced-motion: reduce) {
+  .reaction-trail,
+  .slowmo-halo,
+  .poop-target-shadow,
+  .impact-flash,
+  .poop-smoke-cloud,
+  .reaction-ring,
+  .reaction-particles {
+    display: none !important;
+  }
+
+  .reaction-projectile {
+    display: none !important;
+  }
+
+  .banana-yellow-splat,
+  .cake-cream-cover,
+  .poop-brown-splash,
+  .reaction-splat {
+    animation: reducedFadeSplat 1400ms ease-out forwards !important;
+  }
+
+  .reaction-splat__img,
+  .reaction-btn__photo--cake,
+  .reaction-btn__photo--poop,
+  .reaction-btn__photo--banana {
+    animation: none !important;
+  }
+
+  @keyframes reducedFadeSplat {
+    0% { opacity: 0; transform: translate(-50%, -45%) scale(0.95); }
+    15%, 80% { opacity: 1; transform: translate(-50%, -45%) scale(1); }
+    100% { opacity: 0; transform: translate(-50%, -45%) scale(0.98); }
+  }
+}

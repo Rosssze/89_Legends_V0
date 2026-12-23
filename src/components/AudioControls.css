@@ -1,0 +1,112 @@
+.audio-ctrl {
+  position: relative;
+  display: inline-flex;
+}
+
+.audio-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 70;
+  width: 236px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: linear-gradient(180deg, rgba(13, 27, 52, 0.97) 0%, rgba(7, 17, 36, 0.98) 100%);
+  border: 1px solid rgba(232, 201, 126, 0.45);
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.65);
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+
+.audio-popover__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.74rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--gold-bright);
+  padding-bottom: 8px;
+  border-bottom: 1px solid rgba(200, 162, 83, 0.22);
+}
+
+.audio-pill-btn {
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(232, 201, 126, 0.42);
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--text-primary);
+  font-size: 0.68rem;
+  font-weight: 700;
+}
+
+.audio-pill-btn:hover {
+  border-color: var(--gold-bright);
+  color: var(--gold-bright);
+}
+
+.audio-row {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.audio-row__label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.audio-toggle {
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-muted);
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+}
+
+.audio-toggle--on {
+  border-color: rgba(232, 201, 126, 0.7);
+  background: rgba(232, 201, 126, 0.22);
+  color: var(--gold-bright);
+}
+
+.audio-slider {
+  width: 100%;
+  accent-color: var(--gold-main);
+  cursor: pointer;
+}
+
+.audio-slider:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.audio-preview-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(200, 162, 83, 0.2);
+}
+
+.audio-preview-label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+.audio-preview-btns {
+  display: inline-flex;
+  gap: 5px;
+}

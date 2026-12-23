@@ -1,0 +1,428 @@
+/* ==========================================================================
+   Opponent Seat Pod (scales cleanly for 2–10 players)
+   ========================================================================== */
+
+.opp-seat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 7px 10px;
+  border-radius: 14px;
+  background: linear-gradient(180deg, rgba(11, 24, 18, 0.82) 0%, rgba(7, 16, 12, 0.88) 100%);
+  border: 1px solid rgba(200, 162, 83, 0.22);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.34);
+  backdrop-filter: blur(6px);
+  min-width: 132px;
+  transition: border-color 180ms ease, transform 180ms ease, box-shadow 180ms ease;
+}
+
+.opp-seat--compact {
+  padding: 5px 7px;
+  gap: 4px;
+  min-width: 106px;
+  border-radius: 11px;
+}
+
+.opp-seat--banker {
+  border-color: rgba(232, 201, 126, 0.45);
+}
+
+.opp-seat--active {
+  border-color: var(--gold-bright);
+  transform: translateY(-2px);
+  animation: oppTurnPulse 1.6s ease-in-out infinite;
+}
+
+@keyframes oppTurnPulse {
+  0%, 100% {
+    box-shadow:
+      0 0 0 1px rgba(232, 201, 126, 0.35),
+      0 8px 20px rgba(0, 0, 0, 0.46);
+  }
+  50% {
+    box-shadow:
+      0 0 0 4px rgba(232, 201, 126, 0.24),
+      0 10px 24px rgba(232, 201, 126, 0.2);
+  }
+}
+
+.opp-seat--win {
+  border-color: rgba(94, 214, 146, 0.62);
+}
+
+.opp-seat--loss {
+  border-color: rgba(226, 98, 98, 0.55);
+}
+
+.opp-seat__header {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.opp-seat__identity {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.opp-seat__avatar-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.opp-seat__avatar {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: linear-gradient(145deg, #2d6b56 0%, #163a2e 100%);
+  border: 1px solid rgba(232, 201, 126, 0.55);
+  color: #f7eed6;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 0.72rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.25);
+}
+
+.opp-seat__avatar--banker {
+  background: linear-gradient(145deg, #e8c97e 0%, #9b7328 100%);
+  color: #161006;
+  border-color: #fff2c6;
+}
+
+.avatar-throw-btn {
+  width: 22px;
+  height: 22px;
+  margin-left: -4px;
+  border-radius: 50%;
+  border: 1px solid rgba(232, 201, 126, 0.65);
+  background: linear-gradient(180deg, rgba(25, 48, 76, 0.96) 0%, rgba(12, 26, 46, 0.98) 100%);
+  color: #fff5d6;
+  font-size: 0.68rem;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+  transition: transform 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.avatar-throw-btn:hover {
+  transform: scale(1.14) translateY(-1px);
+  border-color: #ffe393;
+  box-shadow: 0 0 10px rgba(232, 201, 126, 0.55);
+}
+
+.avatar-throw-btn:active {
+  transform: scale(0.92);
+}
+
+.opp-seat--compact .opp-seat__avatar {
+  width: 20px;
+  height: 20px;
+  font-size: 0.64rem;
+}
+
+.opp-seat--compact .avatar-throw-btn {
+  width: 19px;
+  height: 19px;
+  font-size: 0.6rem;
+}
+
+.opp-seat__name {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 82px;
+}
+
+.opp-seat--compact .opp-seat__name {
+  font-size: 0.72rem;
+  max-width: 64px;
+}
+
+.opp-seat__score {
+  font-family: var(--font-display);
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: var(--gold-bright);
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: rgba(200, 162, 83, 0.12);
+  flex-shrink: 0;
+  transition: color 200ms ease, background-color 200ms ease, transform 200ms ease;
+}
+
+.opp-seat__score--up {
+  color: #7df0a9;
+  background: rgba(94, 214, 146, 0.22);
+  transform: scale(1.08);
+}
+
+.opp-seat__score--down {
+  color: #ff9c9c;
+  background: rgba(226, 98, 98, 0.2);
+  transform: scale(0.95);
+}
+
+.opp-seat--compact .opp-seat__score {
+  font-size: 0.78rem;
+  padding: 1px 5px;
+}
+
+.role-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 0.63rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  flex-shrink: 0;
+}
+
+.role-chip--banker {
+  background: linear-gradient(180deg, #e8c97e 0%, #c0933d 100%);
+  color: #181005;
+}
+
+.role-chip--player {
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--text-secondary);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+}
+
+/* Cards inside Opponent Seat */
+.opp-seat__cards {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: calc(var(--opp-card-w, 54px) * 1.4);
+  padding: 1px 2px;
+}
+
+.opp-seat__cards .playing-card {
+  --card-w: var(--opp-card-w, 54px);
+}
+
+.opp-seat__card-slot {
+  margin-left: calc(var(--opp-card-w, 54px) * -0.28);
+}
+
+.opp-seat__card-slot:first-child {
+  margin-left: 0;
+}
+
+.opp-seat__bet-waiting {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: rgba(232, 201, 126, 0.76);
+  letter-spacing: 0.04em;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px dashed rgba(200, 162, 83, 0.3);
+  background: rgba(0, 0, 0, 0.16);
+}
+
+.bet-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 6px;
+  border-radius: 999px;
+  font-size: 0.65rem;
+  font-weight: 700;
+  background: rgba(200, 162, 83, 0.18);
+  color: var(--gold-bright);
+  border: 1px solid rgba(200, 162, 83, 0.35);
+  white-space: nowrap;
+}
+
+/* Footer: Hand Label & Delta Pill */
+.opp-seat__footer {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 20px;
+  flex-wrap: wrap;
+}
+
+.opp-seat__status {
+  font-size: 0.68rem;
+  color: var(--text-muted);
+  letter-spacing: 0.02em;
+}
+
+.hand-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 800;
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.hand-pill--natural {
+  background: rgba(200, 162, 83, 0.28);
+  color: var(--gold-bright);
+  border: 1px solid rgba(232, 201, 126, 0.55);
+}
+
+.hand-pill--special {
+  background: linear-gradient(180deg, rgba(164, 34, 48, 0.94) 0%, rgba(110, 18, 28, 0.98) 100%);
+  color: #fce8b2;
+  border: 1px solid rgba(232, 201, 126, 0.78);
+}
+
+.delta-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.delta-pill--win {
+  background: rgba(46, 160, 96, 0.26);
+  color: #7ee8ab;
+  border: 1px solid rgba(94, 214, 146, 0.45);
+}
+
+.delta-pill--loss {
+  background: rgba(196, 54, 54, 0.26);
+  color: #ff9c9c;
+  border: 1px solid rgba(226, 98, 98, 0.45);
+}
+
+.delta-pill--tie {
+  background: rgba(255, 255, 255, 0.09);
+  color: var(--text-secondary);
+}
+
+@media (max-width: 600px) {
+  .opp-seat {
+    min-width: 96px;
+    padding: 5px 6px;
+    gap: 3px;
+  }
+
+  .opp-seat__name {
+    font-size: 0.7rem;
+    max-width: 60px;
+  }
+
+  .role-chip {
+    font-size: 0.56rem;
+    padding: 1px 4px;
+  }
+
+  .hand-pill,
+  .delta-pill {
+    font-size: 0.62rem;
+    padding: 1px 5px;
+  }
+}
+
+/* Ultimate Throw Attack: Target Seat & Avatar Reactions */
+.opp-seat--hit-banana {
+  animation: seatHitBanana 620ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.opp-seat--hit-banana .opp-seat__avatar {
+  animation: avatarSpinShake 780ms ease-out;
+  box-shadow: 0 0 14px rgba(255, 224, 59, 0.9);
+}
+
+.opp-seat--hit-cake {
+  animation: seatHitCake 720ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.opp-seat--hit-cake .opp-seat__avatar {
+  animation: avatarBounceCream 900ms ease-out;
+  box-shadow: 0 0 16px rgba(255, 168, 206, 0.95);
+}
+
+.opp-seat--hit-poop {
+  animation: seatHitPoop 820ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.opp-seat--hit-poop .opp-seat__avatar {
+  animation: avatarWobblePoop 920ms ease-out;
+  box-shadow: 0 0 16px rgba(180, 217, 54, 0.92);
+}
+
+@keyframes seatHitBanana {
+  0%, 100% { transform: translate(0, 0) rotate(0deg); }
+  18% { transform: translate(-8px, -4px) rotate(-4deg); }
+  36% { transform: translate(8px, 3px) rotate(4deg); }
+  54% { transform: translate(-6px, -2px) rotate(-3deg); }
+  74% { transform: translate(4px, 2px) rotate(2deg); }
+}
+
+@keyframes seatHitCake {
+  0%, 100% { transform: translateY(0) scale(1); }
+  20% { transform: translateY(6px) scale(1.06, 0.92); }
+  45% { transform: translateY(-8px) scale(0.96, 1.06); }
+  70% { transform: translateY(3px) scale(1.02, 0.98); }
+}
+
+@keyframes seatHitPoop {
+  0%, 100% { transform: translate(0, 0) rotate(0deg) scale(1); }
+  15% { transform: translate(-10px, 4px) rotate(-5deg) scale(1.04, 0.94); }
+  32% { transform: translate(10px, -6px) rotate(5deg) scale(0.95, 1.06); }
+  52% { transform: translate(-7px, 3px) rotate(-3deg) scale(1.03, 0.96); }
+  72% { transform: translate(5px, -2px) rotate(2deg); }
+}
+
+@keyframes avatarSpinShake {
+  0% { transform: rotate(0deg) scale(1); }
+  25% { transform: rotate(-28deg) scale(1.22); }
+  55% { transform: rotate(24deg) scale(0.92); }
+  80% { transform: rotate(-12deg) scale(1.08); }
+  100% { transform: rotate(0deg) scale(1); }
+}
+
+@keyframes avatarBounceCream {
+  0%, 100% { transform: translateY(0) scale(1); }
+  22% { transform: translateY(4px) scale(1.24, 0.78); }
+  50% { transform: translateY(-6px) scale(0.9, 1.18); }
+  75% { transform: translateY(2px) scale(1.08, 0.94); }
+}
+
+@keyframes avatarWobblePoop {
+  0%, 100% { transform: rotate(0deg) scale(1); }
+  20% { transform: rotate(-22deg) scale(1.2, 0.82); }
+  45% { transform: rotate(20deg) scale(0.86, 1.18); }
+  70% { transform: rotate(-12deg) scale(1.1, 0.92); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .opp-seat--hit-banana,
+  .opp-seat--hit-cake,
+  .opp-seat--hit-poop,
+  .opp-seat--hit-banana .opp-seat__avatar,
+  .opp-seat--hit-cake .opp-seat__avatar,
+  .opp-seat--hit-poop .opp-seat__avatar {
+    animation: none !important;
+  }
+}
