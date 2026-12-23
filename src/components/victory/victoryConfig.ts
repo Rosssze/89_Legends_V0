@@ -14,6 +14,8 @@ export interface VictoryPayload {
   finalScore: number;
   startingScore: number;
   handLabel: string;
+  multiplier: 1 | 2 | 3;
+  isNatural89: boolean;
   resultNote: string | null;
   /** Safe visual clones of winning cards — never references live game state objects */
   winningCards: CardData[];
@@ -34,36 +36,36 @@ export interface VictoryTimingConfig {
 
 /**
  * Centralized, independently configurable animation & audio timeline
- * for all three victory tiers. Kept completely separate from rules89.ts.
+ * for all three victory tiers (all under 2.5s so game flow stays fast).
  */
 export const VICTORY_TIMINGS: Record<VictoryLevel, VictoryTimingConfig> = {
   1: {
-    totalMs: 3000,
-    continueRevealMs: 2250,
+    totalMs: 2200,
+    continueRevealMs: 1650,
     sounds: {
-      goldenExplosionMs: 80,
-      victoryTextMs: 420,
+      goldenExplosionMs: 60,
+      victoryTextMs: 320,
     },
   },
   2: {
-    totalMs: 4000,
-    continueRevealMs: 3250,
+    totalMs: 2400,
+    continueRevealMs: 1850,
     sounds: {
-      cardRisingMs: 60,
-      energyBuildupMs: 1200,
-      goldenExplosionMs: 1820,
-      victoryTextMs: 2320,
+      cardRisingMs: 40,
+      energyBuildupMs: 520,
+      goldenExplosionMs: 880,
+      victoryTextMs: 1120,
     },
   },
   3: {
-    totalMs: 4800,
-    continueRevealMs: 4050,
+    totalMs: 2450,
+    continueRevealMs: 1950,
     sounds: {
-      energyBuildupMs: 120,
-      crownAppearingMs: 540,
-      goldenExplosionMs: 1320,
-      victoryTextMs: 2020,
-      fireworksMs: [2820, 3220, 3620],
+      energyBuildupMs: 60,
+      crownAppearingMs: 260,
+      goldenExplosionMs: 680,
+      victoryTextMs: 980,
+      fireworksMs: [820, 1180, 1520],
     },
   },
 };
@@ -150,6 +152,8 @@ export function buildVictoryPayload(
     finalScore: winner.score,
     startingScore: winner.score - delta,
     handLabel: handEval?.label ?? 'Victory',
+    multiplier: handEval?.multiplier ?? 1,
+    isNatural89: handEval?.isNatural89 ?? false,
     resultNote: winner.lastResultNote,
     winningCards: cloneCardsForVisuals(winner.hand),
   };

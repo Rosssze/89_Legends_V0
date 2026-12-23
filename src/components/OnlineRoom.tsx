@@ -983,6 +983,9 @@ export const OnlineRoom: React.FC<OnlineRoomProps> = ({
                           card={card}
                           interactive={card.faceUp}
                           selected={selectedCardId === card.id}
+                          goldenShine={Boolean(
+                            mySeatPlayer.revealed && myHandEval?.isNatural89
+                          )}
                           onClick={(clicked) => {
                             soundEngine.playButtonClick();
                             setSelectedCardId((prev) =>

@@ -76,13 +76,14 @@
   to { opacity: 1; }
 }
 
-/* Subtle Cinematic Screen Shake (Level 2 at 1.82s, Level 3 at 0.05s & 1.32s) */
+/* Subtle Cinematic Screen Shake (< 2.5s flow) */
 .vc-overlay--l2:not(.vc-overlay--skipped) .vc-stage {
-  animation: vcShakeSubtle 420ms ease-out 1820ms both;
+  animation: vcShakeSubtle 420ms ease-out 860ms both;
 }
 
-.vc-overlay--l3:not(.vc-overlay--skipped) .vc-stage {
-  animation: vcShakeEpic 460ms ease-out 40ms both;
+.vc-overlay--l3:not(.vc-overlay--skipped) .vc-stage,
+.vc-overlay--3x:not(.vc-overlay--skipped) .vc-stage {
+  animation: vcShakeEpic 520ms ease-out 120ms both;
 }
 
 @keyframes vcShakeSubtle {
@@ -212,12 +213,12 @@
 
 .vc-flash--l2 {
   background: radial-gradient(circle at 50% 50%, rgba(255, 250, 224, 0.85) 0%, rgba(56, 182, 255, 0.32) 48%, transparent 78%);
-  animation: vcFlashPulse 480ms ease-out 1820ms forwards;
+  animation: vcFlashPulse 440ms ease-out 860ms forwards;
 }
 
 .vc-flash--l3 {
-  background: radial-gradient(circle at 50% 50%, rgba(255, 248, 214, 0.88) 0%, rgba(197, 140, 255, 0.34) 50%, transparent 80%);
-  animation: vcFlashPulse 520ms ease-out 1320ms forwards;
+  background: radial-gradient(circle at 50% 50%, rgba(255, 248, 214, 0.9) 0%, rgba(197, 140, 255, 0.38) 50%, transparent 80%);
+  animation: vcFlashPulse 480ms ease-out 660ms forwards;
 }
 
 @keyframes vcFlashPulse {
@@ -241,11 +242,11 @@
 }
 
 .vc-shockwave--gold {
-  animation: vcShockwaveOut 680ms cubic-bezier(0.16, 1, 0.3, 1) 80ms forwards;
+  animation: vcShockwaveOut 640ms cubic-bezier(0.16, 1, 0.3, 1) 60ms forwards;
 }
 
 .vc-shockwave--l2 {
-  animation: vcShockwaveOut 760ms cubic-bezier(0.16, 1, 0.3, 1) 1820ms forwards;
+  animation: vcShockwaveOut 680ms cubic-bezier(0.16, 1, 0.3, 1) 860ms forwards;
 }
 
 .vc-shockwave--l2-blue {
@@ -535,7 +536,7 @@
   margin-left: -18px;
   filter: drop-shadow(0 0 14px rgba(240, 194, 75, 0.72)) drop-shadow(0 14px 20px rgba(0, 0, 0, 0.65));
   will-change: transform, opacity;
-  animation: vcCardRiseAndFan 1.18s cubic-bezier(0.22, 1, 0.36, 1) var(--card-delay, 0ms) both;
+  animation: vcCardRiseAndFan 780ms cubic-bezier(0.22, 1, 0.36, 1) var(--card-delay, 0ms) both;
 }
 
 .vc-card-clone:first-child {
@@ -811,12 +812,12 @@
   will-change: transform, opacity;
 }
 
-/* Level 1: 0.4–1.2s scale 50% -> 115% -> 100% */
+/* Level 1: 0.25s fast pop */
 .vc-banner--l1 {
-  animation: vcBannerPopScale 720ms cubic-bezier(0.22, 1, 0.36, 1) 400ms both;
+  animation: vcBannerPopScale 540ms cubic-bezier(0.22, 1, 0.36, 1) 240ms both;
 }
 
-/* Level 2: 2.3–3.2s reveal */
+/* Level 2: 0.88s reveal (< 2.5s total) */
 .vc-banner--l2 {
   border-color: var(--vc-blue-bright);
   box-shadow:
@@ -824,10 +825,10 @@
     0 0 36px rgba(56, 182, 255, 0.36),
     0 0 22px rgba(240, 194, 75, 0.28),
     0 18px 42px rgba(0, 0, 0, 0.68);
-  animation: vcBannerPopScale 760ms cubic-bezier(0.22, 1, 0.36, 1) 2300ms both;
+  animation: vcBannerPopScale 600ms cubic-bezier(0.22, 1, 0.36, 1) 880ms both;
 }
 
-/* Level 3: 2.0–2.8s championship reveal */
+/* Level 3: 0.92s championship reveal (< 2.5s total) */
 .vc-banner--l3 {
   border: 2px solid var(--vc-gold-bright);
   background: linear-gradient(180deg, rgba(44, 18, 92, 0.94) 0%, rgba(7, 17, 40, 0.97) 100%);
@@ -836,7 +837,7 @@
     0 0 42px rgba(240, 194, 75, 0.48),
     0 0 26px rgba(156, 77, 255, 0.45),
     0 20px 48px rgba(0, 0, 0, 0.72);
-  animation: vcBannerPopScale 800ms cubic-bezier(0.22, 1, 0.36, 1) 1980ms both;
+  animation: vcBannerPopScale 620ms cubic-bezier(0.22, 1, 0.36, 1) 920ms both;
 }
 
 .vc-level--settled .vc-banner {
@@ -924,15 +925,15 @@
 }
 
 .vc-score-card--l1 {
-  animation: vcScoreReveal 460ms ease-out 1180ms forwards;
+  animation: vcScoreReveal 380ms ease-out 440ms forwards;
 }
 
 .vc-score-card--l2 {
-  animation: vcScoreReveal 460ms ease-out 2450ms forwards;
+  animation: vcScoreReveal 380ms ease-out 940ms forwards;
 }
 
 .vc-score-card--l3 {
-  animation: vcScoreReveal 480ms ease-out 2780ms forwards;
+  animation: vcScoreReveal 400ms ease-out 1040ms forwards;
 }
 
 .vc-level--settled .vc-score-card {
@@ -951,18 +952,207 @@
   }
 }
 
+/* "+$amount" scales 0.5 -> 1.3 with bounce easing, glowing gold, then settles */
 .vc-score-delta {
+  display: inline-block;
   font-family: var(--font-display);
-  font-size: clamp(1.25rem, 3.6vw, 1.55rem);
-  font-weight: 800;
-  color: #7df0a9;
-  text-shadow: 0 2px 10px rgba(94, 214, 146, 0.48);
+  font-size: clamp(1.35rem, 3.8vw, 1.72rem);
+  font-weight: 900;
+  color: #ffe680;
+  text-shadow:
+    0 0 14px rgba(240, 194, 75, 0.78),
+    0 2px 10px rgba(0, 0, 0, 0.55);
+  animation: vcDeltaBounce 760ms cubic-bezier(0.34, 1.56, 0.64, 1) 480ms both;
+}
+
+.vc-level--2 .vc-score-delta {
+  animation-delay: 980ms;
+}
+
+.vc-level--3 .vc-score-delta {
+  animation-delay: 1080ms;
+}
+
+.vc-level--settled .vc-score-delta {
+  animation: none;
+  transform: scale(1);
+}
+
+@keyframes vcDeltaBounce {
+  0% {
+    opacity: 0;
+    transform: scale(0.5);
+    text-shadow: 0 0 6px rgba(240, 194, 75, 0.3);
+  }
+  52% {
+    opacity: 1;
+    transform: scale(1.3);
+    text-shadow:
+      0 0 26px rgba(255, 232, 120, 0.98),
+      0 0 44px rgba(240, 194, 75, 0.85);
+  }
+  78% {
+    transform: scale(0.95);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+    text-shadow:
+      0 0 14px rgba(240, 194, 75, 0.72),
+      0 2px 10px rgba(0, 0, 0, 0.55);
+  }
 }
 
 .vc-score-total {
   font-size: 0.86rem;
   font-weight: 700;
   color: var(--vc-gold-bright);
+}
+
+/* ==========================================================================
+   Canvas Confetti & Physics Gold Coins + 2x Edge Glow & 2x/3x Multiplier Badges
+   ========================================================================== */
+
+.vc-fx-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 4;
+  pointer-events: none;
+}
+
+/* 2x Win: Golden Screen-Edge Glow */
+.vc-edge-glow {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  border-radius: inherit;
+}
+
+.vc-edge-glow--gold {
+  box-shadow:
+    inset 0 0 64px 16px rgba(240, 194, 75, 0.68),
+    inset 0 0 130px 28px rgba(255, 226, 112, 0.36);
+  animation: vcEdgeGlowGold 2.1s ease-in-out forwards;
+}
+
+@keyframes vcEdgeGlowGold {
+  0% { opacity: 0; }
+  18%, 72% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+/* Multiplier Stamp / Slam Badges */
+.vc-mult-badge {
+  position: relative;
+  z-index: 16;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 20px;
+  border-radius: 999px;
+  font-family: var(--font-display);
+  font-size: clamp(1.5rem, 4.5vw, 2.05rem);
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  color: #1b1102;
+  background: linear-gradient(180deg, #fff4b8 0%, #f0c24b 55%, #b87e14 100%);
+  border: 2.5px solid #ffffff;
+  box-shadow:
+    0 0 28px rgba(240, 194, 75, 0.85),
+    0 10px 24px rgba(0, 0, 0, 0.55);
+  margin-bottom: -4px;
+}
+
+/* 2x: Spins in with a stamp effect */
+.vc-mult-badge--2x {
+  animation: vcBadge2xSpinStamp 680ms cubic-bezier(0.22, 1.35, 0.36, 1) 180ms both;
+}
+
+@keyframes vcBadge2xSpinStamp {
+  0% {
+    opacity: 0;
+    transform: scale(2.5) rotate(-540deg);
+  }
+  70% {
+    opacity: 1;
+    transform: scale(0.9) rotate(8deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(-4deg);
+  }
+}
+
+/* 3x: Slams in with shockwave ring */
+.vc-mult-badge--3x {
+  color: #ffffff;
+  background: linear-gradient(180deg, #ff9e3b 0%, #d92638 55%, #8a0f1f 100%);
+  border-color: #ffe899;
+  box-shadow:
+    0 0 34px rgba(255, 200, 75, 0.92),
+    0 0 54px rgba(217, 38, 56, 0.68),
+    0 12px 26px rgba(0, 0, 0, 0.62);
+  animation: vcBadge3xSlam 620ms cubic-bezier(0.2, 1.45, 0.35, 1) 160ms both;
+}
+
+@keyframes vcBadge3xSlam {
+  0% {
+    opacity: 0;
+    transform: scale(3.2) translateY(-28px);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(0.88) translateY(4px);
+  }
+  85% {
+    transform: scale(1.08) translateY(-2px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+.vc-mult-ring {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  border: 4px solid #ffe899;
+  box-shadow: 0 0 22px rgba(255, 224, 96, 0.9);
+  pointer-events: none;
+  opacity: 0;
+  animation: vcMultShockwave 720ms cubic-bezier(0.16, 1, 0.3, 1) 340ms forwards;
+}
+
+@keyframes vcMultShockwave {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.4);
+  }
+  20% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(4.2);
+    border-width: 1px;
+  }
+}
+
+.vc-overlay--skipped .vc-mult-badge {
+  animation: none;
+  opacity: 1;
+  transform: scale(1);
+}
+
+.vc-overlay--skipped .vc-mult-ring {
+  display: none;
 }
 
 @media (max-width: 600px) {
@@ -994,5 +1184,20 @@
   .vc-continue-btn {
     padding: 9px 28px;
     font-size: 0.84rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vc-fx-canvas,
+  .vc-edge-glow,
+  .vc-mult-ring {
+    display: none !important;
+  }
+
+  .vc-score-delta,
+  .vc-mult-badge {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
   }
 }

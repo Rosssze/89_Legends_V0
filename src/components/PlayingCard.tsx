@@ -17,6 +17,8 @@ interface PlayingCardProps {
   style?: React.CSSProperties;
   /** Optional extra class name */
   className?: string;
+  /** Triggers a golden shine sweep across the card (used for Natural 8/9) */
+  goldenShine?: boolean;
 }
 
 interface PipPosition {
@@ -516,6 +518,7 @@ export const PlayingCard: React.FC<PlayingCardProps> = ({
   animation = 'none',
   style,
   className = '',
+  goldenShine = false,
 }) => {
   const red = isRedSuit(card.suit);
   const isCourt = card.rank === 'J' || card.rank === 'Q' || card.rank === 'K';
@@ -541,6 +544,7 @@ export const PlayingCard: React.FC<PlayingCardProps> = ({
     card.faceUp ? 'playing-card--face-up' : 'playing-card--face-down',
     interactive ? 'playing-card--interactive' : '',
     selected ? 'playing-card--selected' : '',
+    goldenShine && card.faceUp ? 'playing-card--natural-shine' : '',
     animation !== 'none' ? `playing-card--anim-${animation}` : '',
     className,
   ]
@@ -561,6 +565,9 @@ export const PlayingCard: React.FC<PlayingCardProps> = ({
       <div className="playing-card__inner">
         {/* Card Front */}
         <div className="playing-card__face playing-card__front">
+          {goldenShine && card.faceUp && (
+            <span className="playing-card__shine" aria-hidden="true" />
+          )}
           {/* Top-Left Jumbo Corner Index */}
           <div className="card-corner card-corner--top">
             <span

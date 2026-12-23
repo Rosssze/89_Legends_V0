@@ -567,6 +567,8 @@ export const GameTable: React.FC<GameTableProps> = ({
                     : level === 2
                       ? 'Natural 9 · 2× Suit'
                       : '7 pts',
+                multiplier: level === 3 ? 3 : level === 2 ? 2 : 1,
+                isNatural89: level === 2,
                 resultNote: null,
                 winningCards: sampleCards,
               });
@@ -871,6 +873,9 @@ export const GameTable: React.FC<GameTableProps> = ({
                         card={card}
                         interactive={card.faceUp}
                         selected={selectedCardId === card.id}
+                        goldenShine={Boolean(
+                          humanPlayer.revealed && humanHandEval?.isNatural89
+                        )}
                         onClick={(clicked) => {
                           soundEngine.playButtonClick();
                           setSelectedCardId((prev) =>

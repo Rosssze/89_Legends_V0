@@ -9,6 +9,7 @@ import {
 import { GoldenExplosion } from './GoldenExplosion';
 import { LegendaryCardVictory } from './LegendaryCardVictory';
 import { EpicJackpot } from './EpicJackpot';
+import { WinConfettiCoinsCanvas } from './WinConfettiCoinsCanvas';
 import './VictoryCelebration.css';
 
 interface VictoryCelebrationProps {
@@ -17,10 +18,9 @@ interface VictoryCelebrationProps {
 }
 
 /**
- * Reusable Multi-Level Victory Celebration Orchestrator.
- * - Renders Level 1 (Golden Explosion), Level 2 (Legendary Card Victory),
- *   or Level 3 (Epic Jackpot + Legendary Crown) strictly from server/round snapshot.
- * - Synchronizes all 6 sound effects via VictorySoundManager.
+ * Reusable Multi-Level Victory Celebration Orchestrator (< 2.5s fast flow).
+ * - Renders Level 1, Level 2, or Level 3 strictly from server/round snapshot.
+ * - Includes physics-based gold coin burst + 2s canvas confetti + 2x/3x badges.
  * - Supports local Skip, persistent Continue button, prefers-reduced-motion,
  *   and full timer/audio cleanup on unmount.
  */
@@ -107,10 +107,10 @@ export const VictoryCelebration: React.FC<VictoryCelebrationProps> = ({
       });
     }
 
-    // 2. Schedule animated score count-up right at each level's score reveal beat
+    // 2. Schedule animated score count-up (< 2.5s fast flow)
     const scoreStartDelay =
-      payload.level === 1 ? 1220 : payload.level === 2 ? 2400 : 2880;
-    const scoreDuration = payload.level === 3 ? 980 : 740;
+      payload.level === 1 ? 480 : payload.level === 2 ? 960 : 1080;
+    const scoreDuration = 620;
 
     const scoreTimer = window.setTimeout(() => {
       const startTime = performance.now();
@@ -163,11 +163,20 @@ export const VictoryCelebration: React.FC<VictoryCelebrationProps> = ({
     onContinue();
   };
 
+  const is2x = payload.multiplier === 2;
+  const is3x = payload.multiplier >= 3;
+
   return (
     <div
-      className={`vc-overlay vc-overlay--l${payload.level} ${
-        skipped ? 'vc-overlay--skipped' : ''
-      }`}
+      className={[
+        'vc-overlay',
+        `vc-overlay--l${payload.level}`,
+        is2x ? 'vc-overlay--2x' : '',
+        is3x ? 'vc-overlay--3x' : '',
+        skipped ? 'vc-overlay--skipped' : '',
+      ]
+        .filter(Boolean)
+        .join(' ')}
       role="dialog"
       aria-modal="false"
       aria-label={`Victory celebration for ${payload.winnerName}`}
@@ -176,6 +185,23 @@ export const VictoryCelebration: React.FC<VictoryCelebrationProps> = ({
     >
       {/* Dimmed Atmospheric Backdrop */}
       <div className="vc-backdrop" aria-hidden="true" />
+
+      {/* 2x Win: Golden Screen-Edge Glow */}
+      {is2x && !skipped && (
+        <div
+          className="vc-edge-glow vc-edge-glow--gold"
+          data-testid="victory-edge-glow-2x"
+          aria-hidden="true"
+        />
+      )}
+
+      {/* Physics Gold Coins Burst + 2s Confetti Rain + 3x Fireworks */}
+      <WinConfettiCoinsCanvas
+        level={payload.level}
+        multiplier={payload.multiplier}
+        compact={compact}
+        skipped={skipped}
+      />
 
       {/* Local Skip Button (never affects multiplayer server progression) */}
       {!showContinue && (
@@ -191,6 +217,19 @@ export const VictoryCelebration: React.FC<VictoryCelebrationProps> = ({
 
       {/* Active Celebration Tier */}
       <div className="vc-stage">
+        {/* 2x Stamp Badge / 3x Slam Badge with Shockwave Ring */}
+        {is2x && (
+          <div className="vc-mult-badge vc-mult-badge--2x" data-testid="victory-mult-2x">
+            <span>2×</span>
+          </div>
+        )}
+        {is3x && (
+          <div className="vc-mult-badge vc-mult-badge--3x" data-testid="victory-mult-3x">
+            <span className="vc-mult-ring" aria-hidden="true" />
+            <span>3×</span>
+          </div>
+        )}
+
         {payload.level === 1 && (
           <GoldenExplosion
             payload={payload}

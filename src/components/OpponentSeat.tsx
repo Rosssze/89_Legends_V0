@@ -103,7 +103,11 @@ export const OpponentSeat: React.FC<OpponentSeatProps> = ({
               className="opp-seat__card-slot"
               style={{ zIndex: index + 1 }}
             >
-              <PlayingCard card={card} animation="deal-to-opponent" />
+              <PlayingCard
+                card={card}
+                animation="deal-to-opponent"
+                goldenShine={Boolean(handEval?.isNatural89)}
+              />
             </div>
           ))
         ) : (

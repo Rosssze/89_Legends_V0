@@ -134,7 +134,11 @@ export const LegendaryCardVictory: React.FC<LegendaryCardVictoryProps> = ({
                 } as React.CSSProperties
               }
             >
-              <PlayingCard card={card} animation="none" />
+              <PlayingCard
+                card={card}
+                animation="none"
+                goldenShine={payload.isNatural89}
+              />
             </div>
           );
         })}
