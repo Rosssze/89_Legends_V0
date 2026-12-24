@@ -1,0 +1,116 @@
+.banker-ctrl {
+  position: relative;
+  display: inline-flex;
+}
+
+.banker-ctrl__btn--active {
+  border-color: rgba(232, 201, 126, 0.72) !important;
+  color: var(--gold-bright) !important;
+}
+
+.banker-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 70;
+  width: 244px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: linear-gradient(180deg, rgba(13, 27, 52, 0.97) 0%, rgba(7, 17, 36, 0.98) 100%);
+  border: 1px solid rgba(232, 201, 126, 0.45);
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.65);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.banker-popover__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.74rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--gold-bright);
+  padding-bottom: 8px;
+  border-bottom: 1px solid rgba(200, 162, 83, 0.22);
+}
+
+.banker-popover__badge {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(232, 201, 126, 0.2);
+  border: 1px solid rgba(232, 201, 126, 0.55);
+  font-size: 0.68rem;
+  color: var(--gold-bright);
+}
+
+.banker-popover__current {
+  font-size: 0.76rem;
+  color: var(--text-secondary);
+}
+
+.banker-popover__current strong {
+  color: var(--text-primary);
+}
+
+.banker-popover__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.banker-popover__label {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.banker-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.banker-stepper__btn {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  border: 1px solid rgba(232, 201, 126, 0.45);
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--text-primary);
+  font-size: 0.9rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.banker-stepper__btn:hover:not(:disabled) {
+  border-color: var(--gold-bright);
+  color: var(--gold-bright);
+}
+
+.banker-stepper__btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.banker-stepper__value {
+  min-width: 22px;
+  text-align: center;
+  font-family: var(--font-display);
+  font-size: 0.9rem;
+  font-weight: 800;
+  color: var(--gold-bright);
+}
+
+.banker-popover__note {
+  margin: 0;
+  font-size: 0.68rem;
+  color: var(--text-muted);
+}

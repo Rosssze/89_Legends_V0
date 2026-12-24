@@ -84,6 +84,8 @@ export interface GameConfig {
   playerName: string;
   totalPlayers: number; // 2 to 10
   humanRole: PlayerRole;
+  rotateBanker?: boolean;
+  bankerRoundsPerPlayer?: number; // 1 to 10
 }
 
 export type ReactionKind = 'cake' | 'poop' | 'banana';
@@ -110,6 +112,17 @@ export interface ReactionEvent {
   durationMs: number;
   /** Measured stage-relative coordinates for curved 3D trajectory from sender avatar to target avatar */
   coords?: ThrowCoordinates;
+}
+
+export interface LoanRecord {
+  id: string;
+  borrowerId: string;
+  borrowerName: string;
+  lenderId: string;
+  lenderName: string;
+  amount: number;
+  remaining: number;
+  createdAt: number;
 }
 
 export interface TableState {

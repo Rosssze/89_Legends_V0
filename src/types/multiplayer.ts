@@ -1,4 +1,4 @@
-import type { CardData, MatchupOutcome, PlayerRole } from './game';
+import type { CardData, LoanRecord, MatchupOutcome, PlayerRole } from './game';
 
 export type MultiplayerPhase =
   | 'lobby'
@@ -33,9 +33,13 @@ export interface MultiplayerRoomState {
   roundNumber: number;
   deckCount: number;
   bankerIndex: number;
+  rotateBanker: boolean;
+  bankerRoundsPerPlayer: number;
+  bankerRoundCount: number;
   betDeadline: number | null;
   activePlayerId: string | null;
   statusMessage: string;
   bankerInstantOpened: boolean;
   players: MultiplayerPlayer[];
+  loans: LoanRecord[];
 }

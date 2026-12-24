@@ -199,8 +199,12 @@ export function serializeRoomForViewer(room, viewerId) {
     roundNumber: room.roundNumber,
     deckCount: room.deck.length,
     bankerIndex: room.bankerIndex,
+    rotateBanker: Boolean(room.rotateBanker),
+    bankerRoundsPerPlayer: room.bankerRoundsPerPlayer ?? 3,
+    bankerRoundCount: room.bankerRoundCount ?? 1,
     betDeadline: room.betDeadline ?? null,
     bankerInstantOpened: Boolean(room.bankerInstantOpened),
+    loans: room.loans ?? [],
     activePlayerId:
       room.activePlayerIndex !== null && room.players[room.activePlayerIndex]
         ? room.players[room.activePlayerIndex].id

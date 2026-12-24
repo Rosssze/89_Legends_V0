@@ -3,6 +3,7 @@ import type { HandEvaluation, Player, ReactionKind } from '../types/game';
 import { formatMoney, formatSignedMoney } from '../game/rules89';
 import { useAnimatedScore } from '../hooks/useAnimatedNumber';
 import './PlayerBadge.css';
+import './AvatarAtmosphere.css';
 
 interface PlayerBadgeProps {
   player: Player;
@@ -11,6 +12,8 @@ interface PlayerBadgeProps {
   onOpenThrowMenu?: () => void;
   throwCooldownSec?: number;
   impactReaction?: ReactionKind | null;
+  winStreak?: number;
+  roundNumber?: number;
 }
 
 export const PlayerBadge: React.FC<PlayerBadgeProps> = ({
@@ -20,9 +23,20 @@ export const PlayerBadge: React.FC<PlayerBadgeProps> = ({
   onOpenThrowMenu,
   throwCooldownSec = 0,
   impactReaction = null,
+  winStreak = 0,
+  roundNumber = 1,
 }) => {
   const initial = player.name.trim().charAt(0).toUpperCase() || 'P';
   const { displayValue: animatedScore, flash } = useAnimatedScore(player.score);
+
+  const onFire = winStreak >= 2;
+  const isWin = player.lastOutcome === 'win';
+  const floatEmoji =
+    winStreak >= 2 || (isWin && (player.lastRoundDelta ?? 0) >= 50)
+      ? '🔥'
+      : player.lastOutcome === 'loss' || (isWin && (player.lastRoundDelta ?? 0) >= 100)
+        ? '💸'
+        : null;
 
   const deltaText =
     player.lastRoundDelta === null
@@ -41,14 +55,30 @@ export const PlayerBadge: React.FC<PlayerBadgeProps> = ({
         .join(' ')}
       data-testid={`player-badge-${player.id}`}
     >
-      <div className="player-badge__avatar-wrap">
+      <div
+        className={`player-badge__avatar-wrap ${
+          onFire ? 'avatar-wrap--on-fire' : ''
+        }`}
+      >
+        {onFire && <span className="avatar-flame-ring" aria-hidden="true" />}
         <div
-          className="player-badge__avatar"
+          className={`player-badge__avatar ${
+            isWin ? 'avatar-react--smug' : ''
+          }`}
           data-avatar-id={player.id}
           aria-hidden="true"
         >
           {initial}
         </div>
+        {floatEmoji && (
+          <span
+            key={`${roundNumber}-${floatEmoji}-${player.lastOutcome ?? 'live'}`}
+            className="avatar-float-emoji"
+            aria-hidden="true"
+          >
+            {floatEmoji}
+          </span>
+        )}
         {onOpenThrowMenu && (
           <button
             type="button"
@@ -76,6 +106,14 @@ export const PlayerBadge: React.FC<PlayerBadgeProps> = ({
       <div className="player-badge__info">
         <div className="player-badge__name-row">
           <span className="player-badge__name">{player.name}</span>
+          {onFire && (
+            <span className="streak-pill" title={`${winStreak} win streak`}>
+              <span className="streak-pill__flame" aria-hidden="true">
+                🔥
+              </span>
+              {winStreak}
+            </span>
+          )}
           <span
             className={`role-chip ${
               player.role === 'banker' ? 'role-chip--banker' : 'role-chip--player'

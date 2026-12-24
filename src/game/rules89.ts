@@ -359,6 +359,28 @@ export function createBettingState(
 }
 
 /**
+ * Rotates the Banker role to the next seat clockwise when Banker rotation is enabled.
+ */
+export function rotateBankerPlayers(
+  players: Player[],
+  currentBankerIndex: number
+): { players: Player[]; nextBankerIndex: number } {
+  if (players.length < 2) {
+    return { players, nextBankerIndex: 0 };
+  }
+  const nextBankerIndex = (currentBankerIndex + 1) % players.length;
+  const updated = players.map((p, idx) => {
+    const isNextBanker = idx === nextBankerIndex;
+    return {
+      ...p,
+      role: (isNextBanker ? 'banker' : 'player') as Player['role'],
+      bet: isNextBanker ? 0 : clampBet(p.bet || DEFAULT_BET),
+    };
+  });
+  return { players: updated, nextBankerIndex };
+}
+
+/**
  * Transitions from betting phase into dealing phase with a freshly shuffled 52-card deck.
  */
 export function beginDealingPhase(state: TableState): TableState {

@@ -1,0 +1,157 @@
+/* ==========================================================================
+   Table Atmosphere: Slow-moving Light Rays & Floating Dust Particles
+   ========================================================================== */
+
+.table-atmosphere {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 1;
+  border-radius: inherit;
+}
+
+.table-atmosphere__rays {
+  position: absolute;
+  inset: -25%;
+  pointer-events: none;
+}
+
+.table-atmosphere__ray {
+  position: absolute;
+  top: -15%;
+  bottom: -15%;
+  width: 34%;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(232, 201, 126, 0.045) 35%,
+    rgba(255, 244, 204, 0.075) 50%,
+    rgba(232, 201, 126, 0.04) 65%,
+    transparent 100%
+  );
+  filter: blur(16px);
+  transform-origin: center center;
+  will-change: transform, opacity;
+}
+
+.table-atmosphere__ray--1 {
+  left: 8%;
+  transform: rotate(22deg) translate3d(-12%, 0, 0);
+  animation: lightRayDrift1 18s ease-in-out infinite alternate;
+}
+
+.table-atmosphere__ray--2 {
+  left: 44%;
+  width: 28%;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(134, 239, 172, 0.03) 35%,
+    rgba(232, 201, 126, 0.065) 50%,
+    rgba(134, 239, 172, 0.025) 65%,
+    transparent 100%
+  );
+  transform: rotate(-18deg) translate3d(8%, 0, 0);
+  animation: lightRayDrift2 22s ease-in-out infinite alternate;
+}
+
+.table-atmosphere__ray--3 {
+  left: 68%;
+  width: 24%;
+  transform: rotate(14deg) translate3d(0, 0, 0);
+  animation: lightRayDrift3 26s ease-in-out infinite alternate;
+}
+
+@keyframes lightRayDrift1 {
+  0% {
+    transform: rotate(20deg) translate3d(-14%, -4%, 0);
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: rotate(26deg) translate3d(16%, 4%, 0);
+    opacity: 0.65;
+  }
+}
+
+@keyframes lightRayDrift2 {
+  0% {
+    transform: rotate(-20deg) translate3d(12%, 3%, 0);
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 0.85;
+  }
+  100% {
+    transform: rotate(-13deg) translate3d(-14%, -4%, 0);
+    opacity: 0.5;
+  }
+}
+
+@keyframes lightRayDrift3 {
+  0% {
+    transform: rotate(12deg) translate3d(8%, -3%, 0);
+    opacity: 0.4;
+  }
+  100% {
+    transform: rotate(19deg) translate3d(-12%, 5%, 0);
+    opacity: 0.78;
+  }
+}
+
+.table-atmosphere__dust-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.table-atmosphere__dust {
+  position: absolute;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    rgba(255, 246, 208, 0.92) 0%,
+    rgba(232, 201, 126, 0.55) 55%,
+    transparent 100%
+  );
+  box-shadow: 0 0 6px rgba(232, 201, 126, 0.45);
+  will-change: transform, opacity;
+  animation-name: dustFloat;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+}
+
+@keyframes dustFloat {
+  0% {
+    transform: translate3d(0, 12px, 0) scale(0.75);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.68;
+  }
+  50% {
+    transform: translate3d(var(--dust-drift-x, 14px), -28px, 0) scale(1.1);
+    opacity: 0.85;
+  }
+  80% {
+    opacity: 0.45;
+  }
+  100% {
+    transform: translate3d(calc(var(--dust-drift-x, 14px) * -0.4), -66px, 0) scale(0.7);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .table-atmosphere__ray,
+  .table-atmosphere__dust {
+    animation: none !important;
+  }
+
+  .table-atmosphere__dust {
+    opacity: 0.25;
+  }
+}
