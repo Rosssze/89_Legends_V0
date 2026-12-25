@@ -78,6 +78,10 @@ export interface Player {
   lastOutcome: MatchupOutcome | null;
   /** Brief reason text shown after showdown */
   lastResultNote: string | null;
+  /** Outstanding house borrow debt (only visible to self) */
+  debt?: number;
+  /** Whether this player currently has outstanding debt (shown as icon to others without amount) */
+  hasDebt?: boolean;
 }
 
 export interface GameConfig {

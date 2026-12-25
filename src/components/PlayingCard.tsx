@@ -25,8 +25,10 @@ interface PlayingCardProps {
   slamDelayMs?: number;
   /** Raised & pulsing face-down state indicating the card can be swiped/tapped to throw */
   throwable?: boolean;
-  /** Heartbeat pulse while hovering face-down (Banker's 3rd card) */
+  /** Heartbeat pulse while hovering face-down (Banker reveal) */
   heartbeat?: boolean;
+  /** Rising & hovering face-down for ~400ms before slamming down (3rd card throw) */
+  throwHover?: boolean;
   /** Live upward drag offset in px during swipe-to-throw */
   dragOffsetY?: number;
 }
@@ -533,6 +535,7 @@ export const PlayingCard: React.FC<PlayingCardProps> = ({
   slamDelayMs = 0,
   throwable = false,
   heartbeat = false,
+  throwHover = false,
   dragOffsetY = 0,
 }) => {
   const red = isRedSuit(card.suit);
@@ -561,9 +564,12 @@ export const PlayingCard: React.FC<PlayingCardProps> = ({
     selected ? 'playing-card--selected' : '',
     goldenShine && card.faceUp ? 'playing-card--natural-shine' : '',
     slam !== 'none' ? `playing-card--slam-${slam}` : '',
+    throwHover && !card.faceUp ? 'playing-card--throw-hover' : '',
     throwable && !card.faceUp ? 'playing-card--throwable' : '',
     heartbeat && !card.faceUp ? 'playing-card--heartbeat' : '',
-    slam === 'none' && animation !== 'none' ? `playing-card--anim-${animation}` : '',
+    slam === 'none' && !throwHover && animation !== 'none'
+      ? `playing-card--anim-${animation}`
+      : '',
     className,
   ]
     .filter(Boolean)

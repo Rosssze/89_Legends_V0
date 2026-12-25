@@ -15,6 +15,10 @@ interface OpponentSeatProps {
   isActive: boolean;
   compact: boolean;
   onOpenThrowMenu?: (targetId: string) => void;
+  onOpenChat?: (targetId: string) => void;
+  canChat?: boolean;
+  unreadChatCount?: number;
+  isChatMuted?: boolean;
   impactReaction?: ReactionKind | null;
   winStreak?: number;
   roundNumber?: number;
@@ -23,6 +27,7 @@ interface OpponentSeatProps {
   showPoints?: boolean;
   showPayouts?: boolean;
   slamRevealed?: boolean;
+  bankerInitialHeartbeat?: boolean;
   bankerThirdHeartbeat?: boolean;
   bankerThirdSlammed?: boolean;
   bankerThirdDramatic?: boolean;
@@ -33,6 +38,10 @@ export const OpponentSeat: React.FC<OpponentSeatProps> = ({
   isActive,
   compact,
   onOpenThrowMenu,
+  onOpenChat,
+  canChat = false,
+  unreadChatCount = 0,
+  isChatMuted = false,
   impactReaction = null,
   winStreak = 0,
   roundNumber = 1,
@@ -41,6 +50,7 @@ export const OpponentSeat: React.FC<OpponentSeatProps> = ({
   showPoints = true,
   showPayouts = true,
   slamRevealed = false,
+  bankerInitialHeartbeat = false,
   bankerThirdHeartbeat = false,
   bankerThirdSlammed = false,
   bankerThirdDramatic = false,
@@ -103,6 +113,13 @@ export const OpponentSeat: React.FC<OpponentSeatProps> = ({
       ? null
       : formatSignedMoney(player.lastRoundDelta);
 
+  const showUnread = unreadChatCount > 0 && !isChatMuted;
+  const chatTooltip = canChat
+    ? `Private chat (私聊) with ${player.name}`
+    : player.role === 'banker'
+      ? 'Banker cannot use private chat'
+      : 'Private chat unavailable while you are banker';
+
   return (
     <div
       className={[
@@ -126,15 +143,42 @@ export const OpponentSeat: React.FC<OpponentSeatProps> = ({
             }`}
           >
             {onFire && <span className="avatar-flame-ring" aria-hidden="true" />}
-            <span
-              className={`opp-seat__avatar ${
-                player.role === 'banker' ? 'opp-seat__avatar--banker' : ''
-              } ${avatarReactClass}`}
-              data-avatar-id={player.id}
-              aria-hidden="true"
-            >
-              {initial}
-            </span>
+            {onOpenChat ? (
+              <button
+                type="button"
+                className={`opp-seat__avatar opp-seat__avatar--chat-trigger ${
+                  canChat ? 'opp-seat__avatar--chat-enabled' : ''
+                } ${
+                  player.role === 'banker' ? 'opp-seat__avatar--banker' : ''
+                } ${avatarReactClass}`}
+                data-avatar-id={player.id}
+                data-testid={`chat-trigger-avatar-${player.id}`}
+                aria-label={chatTooltip}
+                title={chatTooltip}
+                onClick={() => onOpenChat(player.id)}
+              >
+                {initial}
+              </button>
+            ) : (
+              <span
+                className={`opp-seat__avatar ${
+                  player.role === 'banker' ? 'opp-seat__avatar--banker' : ''
+                } ${avatarReactClass}`}
+                data-avatar-id={player.id}
+                aria-hidden="true"
+              >
+                {initial}
+              </span>
+            )}
+            {showUnread && (
+              <span
+                className="opp-seat__unread-badge"
+                data-testid={`chat-unread-${player.id}`}
+                aria-label={`${unreadChatCount} unread private messages`}
+              >
+                {unreadChatCount > 99 ? '99+' : unreadChatCount}
+              </span>
+            )}
             {showSweatDrop && (
               <span className="avatar-sweat-drop" aria-hidden="true" />
             )}
@@ -163,13 +207,37 @@ export const OpponentSeat: React.FC<OpponentSeatProps> = ({
               </button>
             )}
           </div>
-          <span className="opp-seat__name">{player.name}</span>
+          {onOpenChat ? (
+            <button
+              type="button"
+              className={`opp-seat__name opp-seat__name-btn ${
+                canChat ? 'opp-seat__name-btn--chat-enabled' : ''
+              }`}
+              data-testid={`chat-trigger-name-${player.id}`}
+              title={chatTooltip}
+              onClick={() => onOpenChat(player.id)}
+            >
+              {player.name}
+            </button>
+          ) : (
+            <span className="opp-seat__name">{player.name}</span>
+          )}
           {onFire && (
             <span className="streak-pill" title={`${winStreak} win streak`}>
               <span className="streak-pill__flame" aria-hidden="true">
                 🔥
               </span>
               {winStreak}
+            </span>
+          )}
+          {player.hasDebt && (
+            <span
+              className="opp-borrowed-icon"
+              data-testid={`opp-borrowed-${player.id}`}
+              title="Borrowed chips"
+              aria-label="Borrowed chips"
+            >
+              💳
             </span>
           )}
           {player.role === 'banker' && (
@@ -214,7 +282,10 @@ export const OpponentSeat: React.FC<OpponentSeatProps> = ({
                   goldenShine={Boolean(handEval?.isNatural89)}
                   slam={cardSlam}
                   slamDelayMs={isBankerThird ? 0 : index * 120}
-                  heartbeat={isBankerThird && bankerThirdHeartbeat}
+                  heartbeat={
+                    player.role === 'banker' &&
+                    (bankerInitialHeartbeat || (isBankerThird && bankerThirdHeartbeat))
+                  }
                 />
               </div>
             );

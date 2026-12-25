@@ -257,7 +257,85 @@
 @media (prefers-reduced-motion: reduce) {
   .player-badge--hit-banana,
   .player-badge--hit-cake,
-  .player-badge--hit-poop {
+  .player-badge--hit-poop,
+  .player-badge__borrow-pop {
     animation: none !important;
+  }
+}
+
+.player-badge__score-box {
+  position: relative;
+}
+
+.player-badge__cash-debt-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.player-badge__metric {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.player-badge__debt-sep {
+  color: rgba(251, 191, 36, 0.55);
+  font-weight: 800;
+  font-size: 0.9rem;
+}
+
+.player-badge__debt-label {
+  font-size: 0.62rem;
+  text-transform: uppercase;
+  letter-spacing: 0.09em;
+  color: #f59e0b;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.player-badge__debt-value {
+  font-family: var(--font-display);
+  font-size: 1.02rem;
+  font-weight: 700;
+  color: #fbbf24;
+  line-height: 1.15;
+  margin-top: 2px;
+}
+
+.player-badge__borrow-pop {
+  position: absolute;
+  top: -18px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #fbbf24 0%, #f59e0b 100%);
+  color: #140d03;
+  font-size: 0.78rem;
+  font-weight: 800;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 20;
+  box-shadow: 0 4px 12px rgba(245, 158, 11, 0.55);
+  animation: borrowPopFloat 1.35s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes borrowPopFloat {
+  0% {
+    opacity: 0;
+    transform: translate3d(-50%, 6px, 0) scale(0.75);
+  }
+  18% {
+    opacity: 1;
+    transform: translate3d(-50%, -8px, 0) scale(1.12);
+  }
+  70% {
+    opacity: 1;
+    transform: translate3d(-50%, -22px, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-50%, -34px, 0) scale(0.92);
   }
 }

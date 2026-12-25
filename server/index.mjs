@@ -13,6 +13,10 @@ import express from 'express';
 import cors from 'cors';
 import { Server } from 'socket.io';
 import {
+  BANKRUPT_RESET_CASH,
+  BORROW_MAX_DEBT,
+  BORROW_MIN,
+  BORROW_STEP,
   DEFAULT_BET,
   MAX_BET,
   MIN_BET,
@@ -30,6 +34,13 @@ import {
   serializeRoomForViewer,
   shouldBotDraw,
 } from './gameEngine.mjs';
+import {
+  PRIVATE_CHAT_MAX_HISTORY,
+  PRIVATE_CHAT_RATE_LIMIT_MS,
+  getConversationKey,
+  pickAiChatReply,
+  validatePrivateChatMessage,
+} from './privateChat.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -146,6 +157,7 @@ function createSeat({ id, socketId, name, role, isBot }) {
     lastRoundDelta: null,
     lastOutcome: null,
     lastResultNote: null,
+    debt: 0,
   };
 }
 
@@ -172,6 +184,7 @@ function enterBettingPhase(room, resetCash = false) {
     const startCash = p.role === 'banker' ? STARTING_BANKER_CASH : STARTING_PLAYER_CASH;
     if (resetCash) {
       p.score = startCash;
+      p.debt = 0;
     }
     p.hand = [];
     p.revealed = false;
@@ -459,6 +472,20 @@ function settleShowdown(room, statusPrefix = '') {
   broadcastRoom(room, 'sfx', { type: 'showdown' });
 }
 
+function clearPlayerPrivateChats(room, playerId) {
+  if (room.privateChats) {
+    for (const key of room.privateChats.keys()) {
+      const parts = key.split('::');
+      if (parts.includes(playerId)) {
+        room.privateChats.delete(key);
+      }
+    }
+  }
+  if (room.lastPrivateChatByPlayer) {
+    room.lastPrivateChatByPlayer.delete(playerId);
+  }
+}
+
 function permanentlyRemovePlayer(code, playerId) {
   cancelDisconnectTimer(code, playerId);
 
@@ -467,6 +494,8 @@ function permanentlyRemovePlayer(code, playerId) {
 
   const idx = room.players.findIndex((p) => p.id === playerId);
   if (idx === -1) return;
+
+  clearPlayerPrivateChats(room, playerId);
 
   const removed = room.players[idx];
   if (removed.socketId) {
@@ -573,6 +602,8 @@ io.on('connection', (socket) => {
       loanRequests: [],
       timers: [],
       lastThrowByPlayer: new Map(),
+      privateChats: new Map(),
+      lastPrivateChatByPlayer: new Map(),
     };
 
     rooms.set(code, room);
@@ -1113,6 +1144,121 @@ io.on('connection', (socket) => {
     ack?.({ ok: true });
   });
 
+  socket.on('house_borrow', (payload, ack) => {
+    const ctx = getBoundContext(socket);
+    if (!ctx) {
+      ack?.({ ok: false, error: 'Room not found.' });
+      return;
+    }
+
+    const { room, seat } = ctx;
+    // Borrowing is only allowed between rounds (showdown), never during betting or mid-hand
+    if (room.phase !== 'showdown') {
+      ack?.({ ok: false, error: 'Borrowing is only allowed between rounds.' });
+      return;
+    }
+
+    const currentDebt = seat.debt ?? 0;
+    const remainingCap = Math.max(0, BORROW_MAX_DEBT - currentDebt);
+    if (remainingCap < BORROW_MIN) {
+      ack?.({ ok: false, error: `Debt cap of $${BORROW_MAX_DEBT.toLocaleString()} reached.` });
+      return;
+    }
+
+    const rawAmount = Number(payload?.amount);
+    if (
+      !Number.isFinite(rawAmount) ||
+      rawAmount < BORROW_MIN ||
+      rawAmount > remainingCap ||
+      rawAmount % BORROW_STEP !== 0
+    ) {
+      ack?.({
+        ok: false,
+        error: `Amount must be $${BORROW_MIN}–$${remainingCap.toLocaleString()} in $${BORROW_STEP} steps.`,
+      });
+      return;
+    }
+
+    seat.score += rawAmount;
+    seat.debt = currentDebt + rawAmount;
+    broadcastRoom(room);
+    ack?.({ ok: true, amount: rawAmount, cash: seat.score, debt: seat.debt });
+  });
+
+  socket.on('house_repay', (payload, ack) => {
+    const ctx = getBoundContext(socket);
+    if (!ctx) {
+      ack?.({ ok: false, error: 'Room not found.' });
+      return;
+    }
+
+    const { room, seat } = ctx;
+    if (room.phase !== 'showdown') {
+      ack?.({ ok: false, error: 'Repaying is only allowed between rounds.' });
+      return;
+    }
+
+    const currentDebt = seat.debt ?? 0;
+    if (currentDebt <= 0) {
+      ack?.({ ok: false, error: 'You have no debt to repay.' });
+      return;
+    }
+
+    const maxRepayable = Math.max(0, Math.min(seat.score, currentDebt));
+    if (maxRepayable <= 0) {
+      ack?.({ ok: false, error: 'Not enough cash to repay debt.' });
+      return;
+    }
+
+    let repayAmount = 0;
+    if (payload?.all) {
+      repayAmount = maxRepayable;
+    } else {
+      const rawAmount = Number(payload?.amount);
+      if (
+        !Number.isFinite(rawAmount) ||
+        rawAmount < BORROW_STEP ||
+        rawAmount > maxRepayable ||
+        rawAmount % BORROW_STEP !== 0
+      ) {
+        ack?.({
+          ok: false,
+          error: `Repay amount must be in $${BORROW_STEP} steps up to $${maxRepayable.toLocaleString()}, or choose Repay All.`,
+        });
+        return;
+      }
+      repayAmount = rawAmount;
+    }
+
+    seat.score -= repayAmount;
+    seat.debt = Math.max(0, currentDebt - repayAmount);
+    broadcastRoom(room);
+    ack?.({ ok: true, repaid: repayAmount, cash: seat.score, debt: seat.debt });
+  });
+
+  socket.on('bankrupt_restart', (ack) => {
+    const ctx = getBoundContext(socket);
+    if (!ctx) {
+      ack?.({ ok: false, error: 'Room not found.' });
+      return;
+    }
+
+    const { room, seat } = ctx;
+    if (room.phase !== 'showdown') {
+      ack?.({ ok: false, error: 'Can only reset between rounds.' });
+      return;
+    }
+    if (seat.score >= MIN_BET || (seat.debt ?? 0) < BORROW_MAX_DEBT) {
+      ack?.({ ok: false, error: 'You are not bankrupt.' });
+      return;
+    }
+
+    seat.score = BANKRUPT_RESET_CASH;
+    seat.debt = 0;
+    broadcastRoom(room);
+    ack?.({ ok: true, cash: seat.score, debt: seat.debt });
+  });
+
   socket.on('throw_reaction', (payload, ack) => {
     const respond = (result) => {
       if (typeof ack === 'function') ack(result);
@@ -1185,6 +1331,151 @@ io.on('connection', (socket) => {
 
     broadcastRoom(room, 'reaction_event', eventPayload);
     respond({ ok: true, cooldownMs: THROW_COOLDOWN_MS, event: eventPayload });
+  });
+
+  socket.on('chat:private:send', (payload, ack) => {
+    const respond = (result) => {
+      if (typeof ack === 'function') ack(result);
+    };
+
+    const ctx = getBoundContext(socket);
+    if (!ctx) {
+      respond({ ok: false, error: 'Not in a room.' });
+      return;
+    }
+
+    const { room, seat } = ctx;
+    const banker = room.players[room.bankerIndex];
+
+    // Rule: The current banker cannot send or receive private messages
+    if (seat.role === 'banker' || (banker && banker.id === seat.id)) {
+      respond({
+        ok: false,
+        code: 'BANKER_FORBIDDEN',
+        error: 'Banker cannot send or receive private messages.',
+      });
+      return;
+    }
+
+    const toPlayerId = String(payload?.toPlayerId || '').trim();
+    if (!toPlayerId || toPlayerId === seat.id) {
+      respond({ ok: false, code: 'INVALID_TARGET', error: 'Invalid recipient.' });
+      return;
+    }
+
+    // Verify receiver is in the same room and is not the current banker
+    const receiver = room.players.find((p) => p.id === toPlayerId);
+    if (!receiver) {
+      respond({ ok: false, code: 'NOT_IN_ROOM', error: 'Recipient is not in this room.' });
+      return;
+    }
+    if (receiver.role === 'banker' || (banker && banker.id === receiver.id)) {
+      respond({
+        ok: false,
+        code: 'BANKER_FORBIDDEN',
+        error: 'Cannot send private messages to the current banker.',
+      });
+      return;
+    }
+
+    // Rate limit: max 1 message per second per player
+    if (!room.lastPrivateChatByPlayer) {
+      room.lastPrivateChatByPlayer = new Map();
+    }
+    const now = Date.now();
+    const lastSentAt = room.lastPrivateChatByPlayer.get(seat.id) || 0;
+    const elapsed = now - lastSentAt;
+    if (elapsed < PRIVATE_CHAT_RATE_LIMIT_MS) {
+      const retryAfterMs = PRIVATE_CHAT_RATE_LIMIT_MS - elapsed;
+      respond({
+        ok: false,
+        code: 'RATE_LIMITED',
+        error: 'Please wait 1 second between messages.',
+        retryAfterMs,
+      });
+      return;
+    }
+
+    // Anti-collusion validation (max 100 chars, card rank/suit blocker, quick phrases only during a hand)
+    const validation = validatePrivateChatMessage(payload?.message, room.phase);
+    if (!validation.ok) {
+      respond(validation);
+      return;
+    }
+
+    room.lastPrivateChatByPlayer.set(seat.id, now);
+
+    // Store in memory only (max 50 messages per conversation), never in serialized room state
+    if (!room.privateChats) {
+      room.privateChats = new Map();
+    }
+    const convKey = getConversationKey(seat.id, receiver.id);
+    const history = room.privateChats.get(convKey) || [];
+    history.push({
+      fromPlayerId: seat.id,
+      toPlayerId: receiver.id,
+      message: validation.message,
+      timestamp: now,
+    });
+    if (history.length > PRIVATE_CHAT_MAX_HISTORY) {
+      history.splice(0, history.length - PRIVATE_CHAT_MAX_HISTORY);
+    }
+    room.privateChats.set(convKey, history);
+
+    // Deliver ONLY to the intended recipient's socket (never broadcast to room or banker)
+    if (!receiver.isBot && receiver.socketId) {
+      io.to(receiver.socketId).emit('chat:private:receive', {
+        fromPlayerId: seat.id,
+        message: validation.message,
+        timestamp: now,
+      });
+    } else if (receiver.isBot) {
+      // Optional AI bot canned reply in private rooms, delivered ONLY to sender
+      const delayMs = 700 + Math.floor(Math.random() * 750);
+      const botId = receiver.id;
+      const senderId = seat.id;
+      const replyTimer = setTimeout(() => {
+        const latestRoom = rooms.get(room.code);
+        if (!latestRoom) return;
+        const latestBanker = latestRoom.players[latestRoom.bankerIndex];
+        const latestSender = latestRoom.players.find((p) => p.id === senderId);
+        const latestBot = latestRoom.players.find((p) => p.id === botId);
+        if (!latestSender || !latestBot || !latestSender.socketId) return;
+        if (
+          latestSender.role === 'banker' ||
+          latestBot.role === 'banker' ||
+          (latestBanker && (latestBanker.id === senderId || latestBanker.id === botId))
+        ) {
+          return;
+        }
+        const replyText = pickAiChatReply();
+        const replyTs = Date.now();
+        const botHistory = latestRoom.privateChats?.get(convKey) || [];
+        botHistory.push({
+          fromPlayerId: botId,
+          toPlayerId: senderId,
+          message: replyText,
+          timestamp: replyTs,
+        });
+        if (botHistory.length > PRIVATE_CHAT_MAX_HISTORY) {
+          botHistory.splice(0, botHistory.length - PRIVATE_CHAT_MAX_HISTORY);
+        }
+        latestRoom.privateChats?.set(convKey, botHistory);
+        io.to(latestSender.socketId).emit('chat:private:receive', {
+          fromPlayerId: botId,
+          message: replyText,
+          timestamp: replyTs,
+        });
+      }, delayMs);
+      room.timers.push(replyTimer);
+    }
+
+    respond({
+      ok: true,
+      toPlayerId: receiver.id,
+      message: validation.message,
+      timestamp: now,
+    });
   });
 
   socket.on('disconnect', () => {

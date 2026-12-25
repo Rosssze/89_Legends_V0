@@ -16,6 +16,8 @@ interface PlayerBadgeProps {
   roundNumber?: number;
   showPoints?: boolean;
   showPayouts?: boolean;
+  debt?: number;
+  borrowPopup?: { id: number; amount: number } | null;
 }
 
 export const PlayerBadge: React.FC<PlayerBadgeProps> = ({
@@ -29,6 +31,8 @@ export const PlayerBadge: React.FC<PlayerBadgeProps> = ({
   roundNumber = 1,
   showPoints = true,
   showPayouts = true,
+  debt = 0,
+  borrowPopup = null,
 }) => {
   const initial = player.name.trim().charAt(0).toUpperCase() || 'P';
   const displayedScore = showPayouts
@@ -176,12 +180,43 @@ export const PlayerBadge: React.FC<PlayerBadgeProps> = ({
         className={`player-badge__score-box ${
           flash ? `player-badge__score-box--${flash}` : ''
         }`}
-        aria-label={`${player.name} cash ${formatMoney(displayedScore)}`}
+        aria-label={`${player.name} cash ${formatMoney(displayedScore)}${
+          debt > 0 ? `, debt ${formatMoney(debt)}` : ''
+        }`}
       >
-        <span className="player-badge__score-label">Cash</span>
-        <span className="player-badge__score-value">
-          {formatMoney(animatedScore)}
-        </span>
+        {borrowPopup && (
+          <span
+            key={borrowPopup.id}
+            className="player-badge__borrow-pop"
+            data-testid="borrow-cash-popup"
+          >
+            +{formatMoney(borrowPopup.amount)}
+          </span>
+        )}
+        <div className="player-badge__cash-debt-row">
+          <div className="player-badge__metric">
+            <span className="player-badge__score-label">Cash</span>
+            <span className="player-badge__score-value">
+              {formatMoney(animatedScore)}
+            </span>
+          </div>
+          {debt > 0 && (
+            <>
+              <span className="player-badge__debt-sep" aria-hidden="true">
+                ·
+              </span>
+              <div
+                className="player-badge__metric player-badge__metric--debt"
+                data-testid="player-debt-display"
+              >
+                <span className="player-badge__debt-label">Debt</span>
+                <span className="player-badge__debt-value">
+                  {formatMoney(debt)}
+                </span>
+              </div>
+            </>
+          )}
+        </div>
       </div>
     </div>
   );

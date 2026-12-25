@@ -200,6 +200,36 @@ class SoundEngine {
   }
 
   /**
+   * Bright cascading metallic coin clinks when borrowing money ("借錢").
+   */
+  public playCoinCascade(): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+
+    const now = ctx.currentTime;
+    const freqs = [1567.98, 2093.0, 2637.02, 3135.96, 2637.02];
+
+    freqs.forEach((freq, idx) => {
+      const start = now + idx * 0.055;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, start);
+      osc.frequency.exponentialRampToValueAtTime(freq * 1.03, start + 0.11);
+
+      gain.gain.setValueAtTime(0.001, start);
+      gain.gain.linearRampToValueAtTime(0.14, start + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.001, start + 0.16);
+
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(start);
+      osc.stop(start + 0.17);
+    });
+  }
+
+  /**
    * Rapid riffle-shuffle flutter played when starting or restarting a game.
    */
   public playShuffle(): void {
@@ -680,6 +710,28 @@ class SoundEngine {
       eww.start(react + 0.1);
       eww.stop(react + 0.4);
     }
+  }
+
+  /** Soft two-note chime for incoming private chat (私聊) message */
+  public playChatNotification(): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+
+    [784, 1046.5].forEach((freq, idx) => {
+      const t = now + idx * 0.065;
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, t);
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.linearRampToValueAtTime(0.08, t + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
+      osc.connect(g);
+      g.connect(ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.15);
+    });
   }
 }
 

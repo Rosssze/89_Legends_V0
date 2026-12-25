@@ -7,9 +7,11 @@ export type SettlementStage = 'idle' | 'flipping' | 'points' | 'payouts' | 'read
 
 export interface SettlementRevealState {
   stage: SettlementStage;
-  /** Opponent seat IDs whose initial (or all) cards have flipped face-up */
+  /** Opponent seat IDs whose initial cards have slammed face-up */
   flippedSeatIds: ReadonlySet<string>;
-  /** True while Banker's 3rd card is hovering face-down with a 600ms heartbeat pulse */
+  /** True while Banker's initial cards hover face-down for 600ms with heartbeat */
+  bankerInitialHeartbeat: boolean;
+  /** True while Banker's 3rd card hovers face-down for 600ms with heartbeat */
   bankerThirdHeartbeat: boolean;
   /** True once Banker's 3rd card has slammed down face-up */
   bankerThirdSlammed: boolean;
@@ -21,12 +23,13 @@ export interface SettlementRevealState {
 }
 
 /**
- * Orchestrates the 4-step settlement reveal sequence with staggered card slams:
- * 1. Flip Banker/AI cards face-up one by one with slam + sound (non-bankers first, Banker last;
- *    Banker's 3rd card hovers face-down for 600ms with heartbeat before slamming)
- * 2. After all flips/slams finish, reveal points/hand badges
- * 3. Reveal win/lose amounts and update cash balances
- * 4. Reveal Next Round / Continue controls
+ * Orchestrates the settlement reveal sequence:
+ * 1. AI players reveal one by one with card slam, staggered 300ms apart
+ * 2. Banker reveals last: hovers face-down 600ms with heartbeat pulse, then slams down
+ *    (if Banker has a 3rd card, it also hovers 600ms with heartbeat then slams dramatically)
+ * 3. Only AFTER all slams finish, show points badges
+ * 4. Then show win/lose amounts and update cash balances
+ * 5. Finally show Next Round / Continue controls
  */
 export function useSettlementReveal(
   phase: GamePhase | 'lobby',
@@ -38,6 +41,7 @@ export function useSettlementReveal(
 ): SettlementRevealState {
   const [stage, setStage] = useState<SettlementStage>('idle');
   const [flippedIds, setFlippedIds] = useState<string[]>([]);
+  const [bankerInitialHeartbeat, setBankerInitialHeartbeat] = useState(false);
   const [bankerThirdHeartbeat, setBankerThirdHeartbeat] = useState(false);
   const [bankerThirdSlammed, setBankerThirdSlammed] = useState(false);
   const lastStartedRoundRef = useRef<number>(0);
@@ -66,7 +70,7 @@ export function useSettlementReveal(
     );
   }, [bankerOpponent, humanHand]);
 
-  // Order: non-banker opponents first, then Banker last for suspense
+  // Order: non-banker AI players first (300ms apart), then Banker last
   const flipOrderKey = useMemo(() => {
     const nonBankers = opponents
       .filter((p) => p.role !== 'banker' && p.hand.length > 0)
@@ -94,6 +98,7 @@ export function useSettlementReveal(
       const resetT = window.setTimeout(() => {
         setStage('idle');
         setFlippedIds([]);
+        setBankerInitialHeartbeat(false);
         setBankerThirdHeartbeat(false);
         setBankerThirdSlammed(false);
       }, 0);
@@ -106,15 +111,15 @@ export function useSettlementReveal(
     const flipOrderIds = flipOrderKey ? flipOrderKey.split('|') : [];
     const specialSet = new Set(specialSeatKey ? specialSeatKey.split('|') : []);
     const timers: number[] = [];
-    const stepMs = flipOrderIds.length <= 4 ? 320 : 230;
+    const aiStepMs = 300;
     const initialDelayMs = 80;
-    const slamFinishMs = 390;
+    const slamFinishMs = 400;
 
-    // Step 1: Start in 'flipping' with all opponent cards face-down, then flip/slam one by one
     timers.push(
       window.setTimeout(() => {
         setStage('flipping');
         setFlippedIds([]);
+        setBankerInitialHeartbeat(false);
         setBankerThirdHeartbeat(false);
         setBankerThirdSlammed(false);
       }, 0),
@@ -123,67 +128,95 @@ export function useSettlementReveal(
     let lastEventEndMs = 120;
 
     flipOrderIds.forEach((seatId, idx) => {
-      const startAt = initialDelayMs + idx * stepMs;
       const isBankerSeat = bankerOpponent?.id === seatId;
       const isSpecial = specialSet.has(seatId);
+      const baseAt = initialDelayMs + idx * aiStepMs;
 
-      const t = window.setTimeout(() => {
-        setFlippedIds((prev) => (prev.includes(seatId) ? prev : [...prev, seatId]));
-        if (isBankerSeat && hasBankerThirdCard) {
-          setBankerThirdHeartbeat(true);
+      if (!isBankerSeat) {
+        // AI players reveal one by one, staggered 300ms apart
+        timers.push(
+          window.setTimeout(() => {
+            setFlippedIds((prev) => (prev.includes(seatId) ? prev : [...prev, seatId]));
+          }, baseAt),
+        );
+        timers.push(
+          window.setTimeout(() => {
+            soundEngine.playCardSlam(isSpecial);
+            onSlamImpactRef.current?.(isSpecial ? 'dramatic' : 'normal');
+          }, baseAt + 180),
+        );
+        lastEventEndMs = Math.max(lastEventEndMs, baseAt + slamFinishMs);
+      } else {
+        // Banker reveals last: hover face-down 600ms with heartbeat, then slam down
+        const bankerHoverStart = baseAt;
+        const bankerSlamStart = bankerHoverStart + 600;
+
+        timers.push(
+          window.setTimeout(() => {
+            setBankerInitialHeartbeat(true);
+          }, bankerHoverStart),
+        );
+
+        timers.push(
+          window.setTimeout(() => {
+            setBankerInitialHeartbeat(false);
+            setFlippedIds((prev) => (prev.includes(seatId) ? prev : [...prev, seatId]));
+            if (hasBankerThirdCard) {
+              setBankerThirdHeartbeat(true);
+            }
+          }, bankerSlamStart),
+        );
+
+        timers.push(
+          window.setTimeout(() => {
+            soundEngine.playCardSlam(true);
+            onSlamImpactRef.current?.(isSpecial ? 'dramatic' : 'normal');
+          }, bankerSlamStart + 180),
+        );
+
+        lastEventEndMs = Math.max(lastEventEndMs, bankerSlamStart + slamFinishMs);
+
+        // Banker's 3rd card: slow dramatic auto-slam (600ms heartbeat -> slam)
+        if (hasBankerThirdCard) {
+          const thirdSlamStart = bankerSlamStart + 600;
+          const isDramaticThird = isSpecial || bankerThirdFlippedResult;
+
+          timers.push(
+            window.setTimeout(() => {
+              setBankerThirdHeartbeat(false);
+              setBankerThirdSlammed(true);
+            }, thirdSlamStart),
+          );
+
+          timers.push(
+            window.setTimeout(() => {
+              soundEngine.playCardSlam(isDramaticThird);
+              onSlamImpactRef.current?.(isDramaticThird ? 'dramatic' : 'normal');
+            }, thirdSlamStart + 180),
+          );
+
+          lastEventEndMs = Math.max(lastEventEndMs, thirdSlamStart + slamFinishMs);
         }
-      }, startAt);
-      timers.push(t);
-
-      // Landing slam sound + subtle table shake (~180ms after start)
-      const landT = window.setTimeout(() => {
-        soundEngine.playCardSlam(isSpecial);
-        onSlamImpactRef.current?.(isSpecial ? 'dramatic' : 'normal');
-      }, startAt + 180);
-      timers.push(landT);
-
-      lastEventEndMs = Math.max(lastEventEndMs, startAt + slamFinishMs);
-
-      // If Banker has a 3rd card, hover face-down for 600ms with heartbeat, then slam down!
-      if (isBankerSeat && hasBankerThirdCard) {
-        const thirdSlamStart = startAt + 600;
-        const isDramaticThird = isSpecial || bankerThirdFlippedResult;
-
-        timers.push(
-          window.setTimeout(() => {
-            setBankerThirdHeartbeat(false);
-            setBankerThirdSlammed(true);
-          }, thirdSlamStart),
-        );
-
-        timers.push(
-          window.setTimeout(() => {
-            soundEngine.playCardSlam(isDramaticThird);
-            onSlamImpactRef.current?.(isDramaticThird ? 'dramatic' : 'normal');
-          }, thirdSlamStart + 180),
-        );
-
-        lastEventEndMs = Math.max(lastEventEndMs, thirdSlamStart + slamFinishMs);
       }
     });
 
-    // Step 2: Show points badges ONLY after all flips & slams finish
+    // Step 3: Show points badges ONLY after all slams finish
     timers.push(
       window.setTimeout(() => {
         setStage('points');
       }, lastEventEndMs),
     );
 
-    // Step 3: Show win/lose amounts and update cash balances
-    const payoutsMs = lastEventEndMs + 420;
+    // Step 4: Show win/lose amounts and update cash balances
+    const payoutsMs = lastEventEndMs + 400;
     timers.push(
       window.setTimeout(() => {
         setStage('payouts');
       }, payoutsMs),
     );
 
-    // Step 4: Finally show Next Round / Continue button
-    const readyMs = payoutsMs + 500;
+    // Step 5: Finally show Next Round / Continue button
+    const readyMs = payoutsMs + 480;
     timers.push(
       window.setTimeout(() => {
         setStage('ready');
@@ -211,6 +244,7 @@ export function useSettlementReveal(
     return {
       stage: 'idle',
       flippedSeatIds,
+      bankerInitialHeartbeat: false,
       bankerThirdHeartbeat: false,
       bankerThirdSlammed: false,
       bankerThirdFlippedResult,
@@ -223,6 +257,7 @@ export function useSettlementReveal(
   return {
     stage,
     flippedSeatIds,
+    bankerInitialHeartbeat,
     bankerThirdHeartbeat,
     bankerThirdSlammed,
     bankerThirdFlippedResult,

@@ -23,6 +23,8 @@ export interface MultiplayerPlayer {
   lastRoundDelta: number | null;
   lastOutcome: MatchupOutcome | null;
   lastResultNote: string | null;
+  debt?: number;
+  hasDebt?: boolean;
   hand: CardData[];
 }
 

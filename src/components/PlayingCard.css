@@ -397,8 +397,29 @@
   .playing-card--slam-normal,
   .playing-card--slam-dramatic,
   .playing-card--throwable,
+  .playing-card--throw-hover,
   .playing-card--heartbeat {
     animation: none !important;
+  }
+}
+
+.playing-card--throw-hover {
+  animation: cardThrowHover 420ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform;
+  z-index: 28;
+}
+
+@keyframes cardThrowHover {
+  0% {
+    transform: translate3d(0, -14px, 0) scale(1.04) rotate(0deg);
+  }
+  55% {
+    transform: translate3d(0, -72px, 0) scale(1.42) rotate(-10deg);
+    box-shadow: 0 28px 44px rgba(0, 0, 0, 0.62);
+  }
+  100% {
+    transform: translate3d(0, -64px, 0) scale(1.4) rotate(-10deg);
+    box-shadow: 0 26px 40px rgba(0, 0, 0, 0.58);
   }
 }
 
