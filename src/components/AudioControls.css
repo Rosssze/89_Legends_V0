@@ -110,3 +110,16 @@
   display: inline-flex;
   gap: 5px;
 }
+
+@media (max-width: 680px) {
+  .audio-popover {
+    position: fixed;
+    top: 56px;
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
+    width: min(268px, calc(100vw - 24px));
+    max-width: calc(100vw - 24px);
+    z-index: 120;
+  }
+}

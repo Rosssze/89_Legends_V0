@@ -35,6 +35,7 @@ import { BankerRotationControl } from './BankerRotationControl';
 import { LoanModal } from './LoanModal';
 import { TableAtmosphere } from './TableAtmosphere';
 import { useWinStreaks } from '../hooks/useWinStreaks';
+import { useSettlementReveal } from '../hooks/useSettlementReveal';
 import { VictoryCelebration } from './victory/VictoryCelebration';
 import {
   buildVictoryPayload,
@@ -149,6 +150,11 @@ export const OnlineRoom: React.FC<OnlineRoomProps> = ({
     [room.players, mySocketId],
   );
   const winStreaks = useWinStreaks(room.roundNumber, room.phase, seatPlayersForStreaks);
+  const revealOpponents = useMemo(
+    () => seatPlayersForStreaks.filter((p) => p.id !== mySocketId),
+    [seatPlayersForStreaks, mySocketId],
+  );
+  const reveal = useSettlementReveal(room.phase, room.roundNumber, revealOpponents);
 
   const natural9PlayerIds = useMemo(() => {
     const ids = new Set<string>();
@@ -220,7 +226,7 @@ export const OnlineRoom: React.FC<OnlineRoomProps> = ({
 
   const betSecondsLeft = useMemo(() => {
     if (room.phase !== 'betting' || !room.betDeadline) return null;
-    return Math.min(10, Math.max(0, Math.ceil((room.betDeadline - nowMs) / 1000)));
+    return Math.min(15, Math.max(0, Math.ceil((room.betDeadline - nowMs) / 1000)));
   }, [room.phase, room.betDeadline, nowMs]);
 
   useEffect(() => {
@@ -787,6 +793,13 @@ export const OnlineRoom: React.FC<OnlineRoomProps> = ({
                     winStreak={winStreaks[seat.id] ?? 0}
                     roundNumber={room.roundNumber}
                     otherPlayerHasNatural9={otherHasNat9}
+                    cardsFaceUpOverride={
+                      room.phase === 'showdown' && reveal.stage === 'flipping'
+                        ? reveal.flippedSeatIds.has(seat.id)
+                        : undefined
+                    }
+                    showPoints={reveal.showPoints}
+                    showPayouts={reveal.showPayouts}
                   />
                 );
               })}
@@ -821,7 +834,11 @@ export const OnlineRoom: React.FC<OnlineRoomProps> = ({
                   </span>
 
                   <div className="table-status" role="status" aria-live="polite">
-                    {room.statusMessage}
+                    {room.phase === 'showdown' && !reveal.showPayouts
+                      ? reveal.showPoints
+                        ? 'All hands revealed — counting points…'
+                        : 'Revealing hands…'
+                      : room.statusMessage}
                   </div>
 
                   {/* Multiplayer Betting Panel */}
@@ -1021,7 +1038,7 @@ export const OnlineRoom: React.FC<OnlineRoomProps> = ({
                         </>
                       )}
 
-                      {room.phase === 'showdown' &&
+                      {reveal.showNextRound &&
                         room.bankerInstantOpened &&
                         !isBanker && (
                           <ReactionBar
@@ -1037,7 +1054,7 @@ export const OnlineRoom: React.FC<OnlineRoomProps> = ({
                           />
                         )}
 
-                      {room.phase === 'showdown' && me && me.score < 0 && (
+                      {reveal.showNextRound && me && me.score < 0 && (
                         <button
                           id="borrow-money-showdown-btn"
                           type="button"
@@ -1051,7 +1068,7 @@ export const OnlineRoom: React.FC<OnlineRoomProps> = ({
                         </button>
                       )}
 
-                      {room.phase === 'showdown' && canControlRound && (
+                      {reveal.showNextRound && canControlRound && (
                         <button
                           id="next-round-btn"
                           type="button"
@@ -1071,7 +1088,7 @@ export const OnlineRoom: React.FC<OnlineRoomProps> = ({
             </section>
 
             {/* Multi-Level Winning Celebration (Levels 1–3) */}
-            {victoryPayload && room.phase === 'showdown' && (
+            {victoryPayload && room.phase === 'showdown' && reveal.showPayouts && (
               <VictoryCelebration
                 key={victoryPayload.roundKey}
                 payload={victoryPayload}
@@ -1132,6 +1149,8 @@ export const OnlineRoom: React.FC<OnlineRoomProps> = ({
                 impactReaction={impactedTargets[mySeatPlayer.id] ?? null}
                 winStreak={winStreaks[mySeatPlayer.id] ?? 0}
                 roundNumber={room.roundNumber}
+                showPoints={reveal.showPoints}
+                showPayouts={reveal.showPayouts}
               />
             </section>
             )}

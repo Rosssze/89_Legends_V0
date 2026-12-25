@@ -12,6 +12,7 @@ interface AudioControlsProps {
   throwEffectsEnabled?: boolean;
   onToggleThrowEffects?: () => void;
   onPreviewVictory?: (level: 1 | 2 | 3) => void;
+  onOpenChange?: (open: boolean) => void;
 }
 
 /**
@@ -24,12 +25,17 @@ export const AudioControls: React.FC<AudioControlsProps> = ({
   throwEffectsEnabled = true,
   onToggleThrowEffects,
   onPreviewVictory,
+  onOpenChange,
 }) => {
   const [open, setOpen] = useState(false);
   const [audio, setAudio] = useState<AudioSettings>(() =>
     victorySoundManager.getSettings()
   );
   const wrapRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    onOpenChange?.(open);
+  }, [open, onOpenChange]);
 
   useEffect(() => {
     return victorySoundManager.subscribe(setAudio);

@@ -34,8 +34,8 @@ import { createStandardDeck, shuffleDeck } from './deck';
 export const MIN_BET = 5;
 export const MAX_BET = 500;
 export const DEFAULT_BET = 25;
-export const STARTING_PLAYER_BANKROLL = 1000;
-export const STARTING_BANKER_BANKROLL = 5000;
+export const STARTING_PLAYER_BANKROLL = 2000;
+export const STARTING_BANKER_BANKROLL = 2000;
 export const CHIP_PRESETS = [5, 25, 50, 100, 250, 500] as const;
 
 const AI_BET_CHOICES = [5, 10, 15, 25, 50, 75, 100, 150, 200, 250, 300, 500];
@@ -475,12 +475,21 @@ export function finishInitialDeal(state: TableState): TableState {
 
     const evalResult = evaluateHand(p.hand);
     if (evalResult.mustRevealImmediately) {
-      revealedNames.push(`${p.name} (${evalResult.label})`);
+      if (p.isHuman) {
+        revealedNames.push(`${p.name} (${evalResult.label})`);
+        return {
+          ...p,
+          revealed: true,
+          turnDone: true,
+          hand: p.hand.map((c) => ({ ...c, faceUp: true })),
+        };
+      }
+      // AI players with Natural 8/9 or Two Face Cards cannot draw a 3rd card,
+      // but their cards stay face-down until settlement.
       return {
         ...p,
-        revealed: true,
+        revealed: false,
         turnDone: true,
-        hand: p.hand.map((c) => ({ ...c, faceUp: true })),
       };
     }
     return p;

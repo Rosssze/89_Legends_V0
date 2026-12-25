@@ -322,26 +322,40 @@
   color: var(--text-secondary);
 }
 
-@media (max-width: 600px) {
+@media (max-width: 680px) {
   .opp-seat {
-    min-width: 96px;
-    padding: 5px 6px;
+    min-width: 0;
+    width: 100%;
+    padding: 4px 5px;
+    gap: 3px;
+  }
+
+  .opp-seat__header {
     gap: 3px;
   }
 
   .opp-seat__name {
-    font-size: 0.7rem;
-    max-width: 60px;
+    font-size: 0.66rem;
+    max-width: 48px;
+  }
+
+  .opp-seat__score {
+    font-size: 0.68rem;
+    padding: 1px 4px;
+  }
+
+  .opp-seat__card-slot {
+    margin-left: calc(var(--opp-card-w, 34px) * -0.18);
   }
 
   .role-chip {
-    font-size: 0.56rem;
+    font-size: 0.54rem;
     padding: 1px 4px;
   }
 
   .hand-pill,
   .delta-pill {
-    font-size: 0.62rem;
+    font-size: 0.6rem;
     padding: 1px 5px;
   }
 }

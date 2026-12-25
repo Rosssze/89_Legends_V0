@@ -560,75 +560,79 @@ export const PlayingCard: React.FC<PlayingCardProps> = ({
       role={interactive ? 'button' : 'img'}
       tabIndex={interactive ? 0 : -1}
       aria-pressed={interactive ? selected : undefined}
-      aria-label={card.faceUp ? getCardLabel(card) : 'Face-down playing card'}
+      aria-label={card.faceUp ? getCardLabel(card) : 'Face-down card'}
     >
       <div className="playing-card__inner">
-        {/* Card Front */}
+        {/* Card Front — only populated when faceUp so hidden cards never leak into DOM */}
         <div className="playing-card__face playing-card__front">
-          {goldenShine && card.faceUp && (
-            <span className="playing-card__shine" aria-hidden="true" />
-          )}
-          {/* Top-Left Jumbo Corner Index */}
-          <div className="card-corner card-corner--top">
-            <span
-              className={`card-corner__rank ${
-                isTen ? 'card-corner__rank--wide' : ''
-              }`}
-            >
-              {card.rank}
-            </span>
-            <SuitIcon suit={card.suit} className="card-corner__suit" />
-          </div>
-
-          {/* Center Artwork (Ace, Illustrated Court Card, or Numeric Pips) */}
-          <div
-            className={`card-center ${isCourt ? 'card-center--court' : ''}`}
-          >
-            {isAce && (
-              <div
-                className={`card-ace-center ${
-                  card.suit === 'spades' ? 'card-ace-center--ornate' : ''
-                }`}
-              >
-                <SuitIcon suit={card.suit} className="card-ace-suit" />
+          {card.faceUp && (
+            <>
+              {goldenShine && (
+                <span className="playing-card__shine" aria-hidden="true" />
+              )}
+              {/* Top-Left Jumbo Corner Index */}
+              <div className="card-corner card-corner--top">
+                <span
+                  className={`card-corner__rank ${
+                    isTen ? 'card-corner__rank--wide' : ''
+                  }`}
+                >
+                  {card.rank}
+                </span>
+                <SuitIcon suit={card.suit} className="card-corner__suit" />
               </div>
-            )}
 
-            {isCourt && (
-              <CourtIllustration
-                rank={card.rank as 'J' | 'Q' | 'K'}
-                suit={card.suit}
-              />
-            )}
+              {/* Center Artwork (Ace, Illustrated Court Card, or Numeric Pips) */}
+              <div
+                className={`card-center ${isCourt ? 'card-center--court' : ''}`}
+              >
+                {isAce && (
+                  <div
+                    className={`card-ace-center ${
+                      card.suit === 'spades' ? 'card-ace-center--ornate' : ''
+                    }`}
+                  >
+                    <SuitIcon suit={card.suit} className="card-ace-suit" />
+                  </div>
+                )}
 
-            {!isAce && !isCourt && (
-              <div className="card-pips-grid">
-                {PIP_LAYOUTS[card.rank as Exclude<Rank, 'A' | 'J' | 'Q' | 'K'>].map(
-                  (pip, idx) => (
-                    <span
-                      key={idx}
-                      className={`card-pip ${pip.inverted ? 'card-pip--inverted' : ''}`}
-                      style={{ left: `${pip.x}%`, top: `${pip.y}%` }}
-                    >
-                      <SuitIcon suit={card.suit} className="card-pip__icon" />
-                    </span>
-                  )
+                {isCourt && (
+                  <CourtIllustration
+                    rank={card.rank as 'J' | 'Q' | 'K'}
+                    suit={card.suit}
+                  />
+                )}
+
+                {!isAce && !isCourt && (
+                  <div className="card-pips-grid">
+                    {PIP_LAYOUTS[
+                      card.rank as Exclude<Rank, 'A' | 'J' | 'Q' | 'K'>
+                    ].map((pip, idx) => (
+                      <span
+                        key={idx}
+                        className={`card-pip ${pip.inverted ? 'card-pip--inverted' : ''}`}
+                        style={{ left: `${pip.x}%`, top: `${pip.y}%` }}
+                      >
+                        <SuitIcon suit={card.suit} className="card-pip__icon" />
+                      </span>
+                    ))}
+                  </div>
                 )}
               </div>
-            )}
-          </div>
 
-          {/* Bottom-Right Inverted Jumbo Corner Index */}
-          <div className="card-corner card-corner--bottom" aria-hidden="true">
-            <span
-              className={`card-corner__rank ${
-                isTen ? 'card-corner__rank--wide' : ''
-              }`}
-            >
-              {card.rank}
-            </span>
-            <SuitIcon suit={card.suit} className="card-corner__suit" />
-          </div>
+              {/* Bottom-Right Inverted Jumbo Corner Index */}
+              <div className="card-corner card-corner--bottom" aria-hidden="true">
+                <span
+                  className={`card-corner__rank ${
+                    isTen ? 'card-corner__rank--wide' : ''
+                  }`}
+                >
+                  {card.rank}
+                </span>
+                <SuitIcon suit={card.suit} className="card-corner__suit" />
+              </div>
+            </>
+          )}
         </div>
 
         {/* Card Back (Luxury Casino Filigree & 89 Crest) */}

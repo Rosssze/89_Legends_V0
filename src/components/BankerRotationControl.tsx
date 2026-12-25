@@ -9,6 +9,7 @@ interface BankerRotationControlProps {
   currentBankerName: string;
   canEdit: boolean;
   onChange: (enabled: boolean, roundsPerPlayer: number) => void;
+  onOpenChange?: (open: boolean) => void;
 }
 
 /**
@@ -22,9 +23,14 @@ export const BankerRotationControl: React.FC<BankerRotationControlProps> = ({
   currentBankerName,
   canEdit,
   onChange,
+  onOpenChange,
 }) => {
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    onOpenChange?.(open);
+  }, [open, onOpenChange]);
 
   useEffect(() => {
     if (!open) return;

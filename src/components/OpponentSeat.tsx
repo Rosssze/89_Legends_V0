@@ -19,6 +19,9 @@ interface OpponentSeatProps {
   winStreak?: number;
   roundNumber?: number;
   otherPlayerHasNatural9?: boolean;
+  cardsFaceUpOverride?: boolean;
+  showPoints?: boolean;
+  showPayouts?: boolean;
 }
 
 export const OpponentSeat: React.FC<OpponentSeatProps> = ({
@@ -30,18 +33,31 @@ export const OpponentSeat: React.FC<OpponentSeatProps> = ({
   winStreak = 0,
   roundNumber = 1,
   otherPlayerHasNatural9 = false,
+  cardsFaceUpOverride,
+  showPoints = true,
+  showPayouts = true,
 }) => {
-  const showEval = player.revealed && player.hand.length >= 2;
+  const effectiveFaceUp = (cardFaceUp: boolean) =>
+    cardsFaceUpOverride !== undefined ? cardFaceUp && cardsFaceUpOverride : cardFaceUp;
+  const showEval =
+    showPoints &&
+    player.revealed &&
+    player.hand.length >= 2 &&
+    (cardsFaceUpOverride === undefined || cardsFaceUpOverride);
   const handEval = showEval ? evaluateHand(player.hand) : null;
-  const { displayValue: animatedScore, flash } = useAnimatedScore(player.score);
+  const displayedScore = showPayouts
+    ? player.score
+    : player.score - (player.lastRoundDelta ?? 0);
+  const { displayValue: animatedScore, flash } = useAnimatedScore(displayedScore);
   const initial = player.name.trim().charAt(0).toUpperCase() || 'P';
 
-  const isWin = player.lastOutcome === 'win';
+  const isWin = showPayouts && player.lastOutcome === 'win';
   const isBigLoss =
+    showPayouts &&
     player.lastOutcome === 'loss' &&
     (player.lastRoundDelta ?? 0) <= -Math.max(50, player.bet * 2);
   const showSweatDrop = otherPlayerHasNatural9 && !isWin;
-  const onFire = winStreak >= 2;
+  const onFire = showPayouts && winStreak >= 2;
 
   const avatarReactClass = isBigLoss
     ? 'avatar-react--angry'
@@ -51,14 +67,15 @@ export const OpponentSeat: React.FC<OpponentSeatProps> = ({
 
   const floatEmoji = showSweatDrop
     ? '😱'
-    : winStreak >= 2 || (isWin && (player.lastRoundDelta ?? 0) >= 50)
+    : showPayouts && (winStreak >= 2 || (isWin && (player.lastRoundDelta ?? 0) >= 50))
       ? '🔥'
-      : player.lastOutcome === 'loss' || (isWin && (player.lastRoundDelta ?? 0) >= 100)
+      : showPayouts &&
+          (player.lastOutcome === 'loss' || (isWin && (player.lastRoundDelta ?? 0) >= 100))
         ? '💸'
         : null;
 
   const deltaText =
-    player.lastRoundDelta === null
+    !showPayouts || player.lastRoundDelta === null
       ? null
       : formatSignedMoney(player.lastRoundDelta);
 
@@ -69,7 +86,7 @@ export const OpponentSeat: React.FC<OpponentSeatProps> = ({
         compact ? 'opp-seat--compact' : '',
         isActive ? 'opp-seat--active' : '',
         player.role === 'banker' ? 'opp-seat--banker' : '',
-        player.lastOutcome ? `opp-seat--${player.lastOutcome}` : '',
+        showPayouts && player.lastOutcome ? `opp-seat--${player.lastOutcome}` : '',
         impactReaction ? `opp-seat--hit-${impactReaction}` : '',
       ]
         .filter(Boolean)
@@ -157,7 +174,7 @@ export const OpponentSeat: React.FC<OpponentSeatProps> = ({
               style={{ zIndex: index + 1 }}
             >
               <PlayingCard
-                card={card}
+                card={{ ...card, faceUp: effectiveFaceUp(card.faceUp) }}
                 animation="deal-to-opponent"
                 goldenShine={Boolean(handEval?.isNatural89)}
               />

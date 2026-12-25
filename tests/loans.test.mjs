@@ -117,7 +117,7 @@ test('Borrow and repay loans lifecycle in multiplayer', async (t) => {
   let debtorId = null;
   let lenderId = null;
 
-  for (let round = 0; round < 35; round++) {
+  for (let round = 0; round < 80; round++) {
     const negPlayer = room.players.find((p) => p.score < 0);
     if (negPlayer) {
       debtorId = negPlayer.id;
@@ -171,7 +171,7 @@ test('Borrow and repay loans lifecycle in multiplayer', async (t) => {
     room = await nextRoundPromise;
   }
 
-  assert.ok(debtorSock && lenderSock, 'Expected one player to go negative within 35 rounds');
+  assert.ok(debtorSock && lenderSock, 'Expected one player to go negative within 80 rounds');
 
   const debtorBefore = room.players.find((p) => p.id === debtorId).score;
   const lenderBefore = room.players.find((p) => p.id === lenderId).score;

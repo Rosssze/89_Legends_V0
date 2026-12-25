@@ -43,6 +43,7 @@ import { BankerRotationControl } from './BankerRotationControl';
 import { LoanModal } from './LoanModal';
 import { TableAtmosphere } from './TableAtmosphere';
 import { useWinStreaks } from '../hooks/useWinStreaks';
+import { useSettlementReveal } from '../hooks/useSettlementReveal';
 import { VictoryCelebration } from './victory/VictoryCelebration';
 import {
   buildVictoryPayload,
@@ -98,7 +99,9 @@ export const GameTable: React.FC<GameTableProps> = ({
     createBettingState(createInitialPlayers(config), 1, true)
   );
   const [dealSession, setDealSession] = useState(0);
-  const [betSecondsLeft, setBetSecondsLeft] = useState(10);
+  const [betSecondsLeft, setBetSecondsLeft] = useState(15);
+  const [bankerPopoverOpen, setBankerPopoverOpen] = useState(false);
+  const [audioPopoverOpen, setAudioPopoverOpen] = useState(false);
   const [aiBetsReady, setAiBetsReady] = useState(
     () => config.humanRole !== 'banker'
   );
@@ -288,6 +291,12 @@ export const GameTable: React.FC<GameTableProps> = ({
    * - If human is Banker: AI players finish placing bets (~1.2s) before Banker can Deal.
    */
   const currentHumanRole = table.players[0]?.role ?? config.humanRole;
+  const isAnyModalOpen =
+    showRules ||
+    showLoans ||
+    throwMenuOpen ||
+    bankerPopoverOpen ||
+    audioPopoverOpen;
 
   useEffect(() => {
     if (table.phase !== 'betting') return;
@@ -299,23 +308,27 @@ export const GameTable: React.FC<GameTableProps> = ({
       return () => window.clearTimeout(readyTimer);
     }
 
+    if (isAnyModalOpen) return;
+
     const interval = window.setInterval(() => {
       setBetSecondsLeft((prev) => {
         if (prev <= 1) {
           window.clearInterval(interval);
-          // Auto-place $25 and start dealing when 10 seconds run out
+          // Keep the player's previously set bet and start dealing when 15 seconds run out
           soundEngine.playChipClick();
           setTable((curr) => {
             if (curr.phase !== 'betting') return curr;
-            const withAutoBet: TableState = {
+            const currentHuman = curr.players[0];
+            const keptBet = clampBet(currentHuman?.bet || DEFAULT_BET);
+            const withKeptBet: TableState = {
               ...curr,
               players: curr.players.map((p, idx) =>
-                idx === 0 ? { ...p, bet: DEFAULT_BET } : p
+                idx === 0 ? { ...p, bet: keptBet } : p
               ),
             };
             return {
-              ...beginDealingPhase(withAutoBet),
-              statusMessage: `Time's up! Auto-bet $${DEFAULT_BET} placed — dealing cards…`,
+              ...beginDealingPhase(withKeptBet),
+              statusMessage: `Time's up! Bet ${formatMoney(keptBet)} locked — dealing cards…`,
             };
           });
           setDealSession((s) => s + 1);
@@ -326,7 +339,7 @@ export const GameTable: React.FC<GameTableProps> = ({
     }, 1000);
 
     return () => window.clearInterval(interval);
-  }, [table.phase, table.roundNumber, currentHumanRole]);
+  }, [table.phase, table.roundNumber, currentHumanRole, isAnyModalOpen]);
 
   /**
    * Animated 2-pass dealing sequence triggered whenever the user clicks "Deal Cards".
@@ -395,12 +408,17 @@ export const GameTable: React.FC<GameTableProps> = ({
     return () => window.clearTimeout(aiTimer);
   }, [table.phase, table.activePlayerIndex, table.players]);
 
+  const opponents = table.players.slice(1);
+  const reveal = useSettlementReveal(table.phase, table.roundNumber, opponents);
+
   /**
-   * Plays showdown audio once per completed round and triggers multi-level victory celebration.
+   * Plays showdown audio once per completed round and triggers multi-level victory celebration
+   * only after card flips and points have been revealed.
    */
   useEffect(() => {
     if (
       table.phase === 'showdown' &&
+      reveal.showPayouts &&
       lastShowdownRoundRef.current !== table.roundNumber
     ) {
       lastShowdownRoundRef.current = table.roundNumber;
@@ -419,7 +437,7 @@ export const GameTable: React.FC<GameTableProps> = ({
         soundEngine.playShowdownCue(humanDelta >= 0);
       }
     }
-  }, [table.phase, table.roundNumber, table.players]);
+  }, [table.phase, table.roundNumber, table.players, reveal.showPayouts]);
 
   const handleSetBet = (amount: number) => {
     if (table.phase !== 'betting') return;
@@ -479,7 +497,7 @@ export const GameTable: React.FC<GameTableProps> = ({
     setSelectedCardId(null);
     setIsActionLock(false);
     setVictoryPayload(null);
-    setBetSecondsLeft(10);
+    setBetSecondsLeft(15);
 
     const shouldRotate =
       rotateBanker && bankerRoundCount >= bankerRoundsPerPlayer;
@@ -524,7 +542,7 @@ export const GameTable: React.FC<GameTableProps> = ({
     setSelectedCardId(null);
     setIsActionLock(false);
     setVictoryPayload(null);
-    setBetSecondsLeft(10);
+    setBetSecondsLeft(15);
     setBankerRoundCount(1);
     setLoans([]);
     setAiBetsReady(config.humanRole !== 'banker');
@@ -616,7 +634,6 @@ export const GameTable: React.FC<GameTableProps> = ({
   };
 
   const humanPlayer = table.players[0];
-  const opponents = table.players.slice(1);
   const densityTier = getOpponentDensityTier(opponents.length);
   const isCompactOpponents = opponents.length >= 4;
 
@@ -716,6 +733,7 @@ export const GameTable: React.FC<GameTableProps> = ({
               setRotateBanker(enabled);
               setBankerRoundsPerPlayer(rounds);
             }}
+            onOpenChange={setBankerPopoverOpen}
           />
 
           <AudioControls
@@ -723,6 +741,7 @@ export const GameTable: React.FC<GameTableProps> = ({
             onToggleMute={onToggleMute}
             throwEffectsEnabled={throwEffectsEnabled}
             onToggleThrowEffects={onToggleThrowEffects}
+            onOpenChange={setAudioPopoverOpen}
             onPreviewVictory={(level) => {
               const sampleCards: CardData[] =
                 level === 3
@@ -823,6 +842,13 @@ export const GameTable: React.FC<GameTableProps> = ({
                     winStreak={winStreaks[seat.id] ?? 0}
                     roundNumber={table.roundNumber}
                     otherPlayerHasNatural9={otherHasNat9}
+                    cardsFaceUpOverride={
+                      table.phase === 'showdown' && reveal.stage === 'flipping'
+                        ? reveal.flippedSeatIds.has(seat.id)
+                        : undefined
+                    }
+                    showPoints={reveal.showPoints}
+                    showPayouts={reveal.showPayouts}
                   />
                 );
               })}
@@ -864,7 +890,11 @@ export const GameTable: React.FC<GameTableProps> = ({
                   </span>
 
                   <div className="table-status" role="status" aria-live="polite">
-                    {table.statusMessage}
+                    {table.phase === 'showdown' && !reveal.showPayouts
+                      ? reveal.showPoints
+                        ? 'All hands revealed — counting points…'
+                        : 'Revealing hands…'
+                      : table.statusMessage}
                   </div>
 
                   {/* Pre-Round Betting Panel ($5 – $500) */}
@@ -939,7 +969,10 @@ export const GameTable: React.FC<GameTableProps> = ({
 
                       {humanPlayer.role === 'player' && (
                         <div className="bet-timer-pill" data-testid="bet-timer-pill">
-                          ⏱ {betSecondsLeft}s left to place bet (auto-$25 at 0s)
+                          ⏱ {betSecondsLeft}s left to place bet
+                          {isAnyModalOpen
+                            ? ' (paused)'
+                            : ` (locks ${formatMoney(humanPlayer.bet)} at 0s)`}
                         </div>
                       )}
 
@@ -1022,7 +1055,7 @@ export const GameTable: React.FC<GameTableProps> = ({
                         </>
                       )}
 
-                      {table.phase === 'showdown' &&
+                      {reveal.showNextRound &&
                         table.bankerInstantOpened &&
                         humanPlayer.role !== 'banker' && (
                           <ReactionBar
@@ -1038,7 +1071,7 @@ export const GameTable: React.FC<GameTableProps> = ({
                           />
                         )}
 
-                      {table.phase === 'showdown' && humanPlayer.score < 0 && (
+                      {reveal.showNextRound && humanPlayer.score < 0 && (
                         <button
                           id="borrow-money-showdown-btn"
                           type="button"
@@ -1052,7 +1085,7 @@ export const GameTable: React.FC<GameTableProps> = ({
                         </button>
                       )}
 
-                      {table.phase === 'showdown' && (
+                      {reveal.showNextRound && (
                         <button
                           id="next-round-btn"
                           type="button"
@@ -1130,6 +1163,8 @@ export const GameTable: React.FC<GameTableProps> = ({
                 impactReaction={impactedTargets[humanPlayer.id] ?? null}
                 winStreak={winStreaks[humanPlayer.id] ?? 0}
                 roundNumber={table.roundNumber}
+                showPoints={reveal.showPoints}
+                showPayouts={reveal.showPayouts}
               />
             </section>
           </div>

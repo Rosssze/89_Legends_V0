@@ -195,15 +195,15 @@ function enterBettingPhase(room, resetCash = false) {
   const unlockedCount = room.players.filter((p) => p.role === 'player' && !p.betLocked).length;
 
   if (unlockedCount > 0) {
-    room.betDeadline = Date.now() + 10_000;
-    room.statusMessage = `Round ${room.roundNumber} — Players have 10s to place & lock bets ($${MIN_BET}–$${MAX_BET}), or $${DEFAULT_BET} is placed automatically.`;
+    room.betDeadline = Date.now() + 15_000;
+    room.statusMessage = `Round ${room.roundNumber} — Players have 15s to place & lock bets ($${MIN_BET}–$${MAX_BET}), or current bet is locked automatically.`;
 
     const betTimer = setTimeout(() => {
       if (!rooms.has(room.code) || room.phase !== 'betting') return;
       const autoPlaced = [];
       room.players.forEach((p) => {
         if (p.role === 'player' && !p.betLocked) {
-          p.bet = DEFAULT_BET; // Auto-place $25 if player didn't bet within 10s
+          p.bet = clampBet(p.bet || DEFAULT_BET);
           p.betLocked = true;
           autoPlaced.push(p.name);
         }
@@ -212,10 +212,10 @@ function enterBettingPhase(room, resetCash = false) {
       const total = room.players.reduce((s, p) => s + p.bet, 0);
       room.statusMessage =
         autoPlaced.length > 0
-          ? `Time's up! Auto-bet $${DEFAULT_BET} placed for ${autoPlaced.join(', ')} (${formatMoney(total)} total). Banker can now Deal Cards!`
+          ? `Time's up! Bets locked for ${autoPlaced.join(', ')} (${formatMoney(total)} total). Banker can now Deal Cards!`
           : `All bets locked (${formatMoney(total)} total)! Click Deal Cards.`;
       broadcastRoom(room, 'sfx', { type: 'click' });
-    }, 10_000);
+    }, 15_000);
     room.timers.push(betTimer);
   } else {
     room.betDeadline = null;
@@ -306,9 +306,11 @@ function startDealingRound(room) {
       if (p.role === 'banker') return;
       const ev = evaluateHand(p.hand);
       if (ev.mustRevealImmediately) {
-        p.revealed = true;
         p.turnDone = true;
-        openedNames.push(`${p.name} (${ev.label})`);
+        if (!p.isBot) {
+          p.revealed = true;
+          openedNames.push(`${p.name} (${ev.label})`);
+        }
       }
     });
 

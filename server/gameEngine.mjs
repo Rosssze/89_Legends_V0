@@ -6,8 +6,8 @@
 export const MIN_BET = 5;
 export const MAX_BET = 500;
 export const DEFAULT_BET = 25;
-export const STARTING_PLAYER_CASH = 1000;
-export const STARTING_BANKER_CASH = 5000;
+export const STARTING_PLAYER_CASH = 2000;
+export const STARTING_BANKER_CASH = 2000;
 
 const SUITS = ['spades', 'hearts', 'diamonds', 'clubs'];
 const RANKS = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];

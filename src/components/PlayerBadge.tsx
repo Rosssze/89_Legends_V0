@@ -14,6 +14,8 @@ interface PlayerBadgeProps {
   impactReaction?: ReactionKind | null;
   winStreak?: number;
   roundNumber?: number;
+  showPoints?: boolean;
+  showPayouts?: boolean;
 }
 
 export const PlayerBadge: React.FC<PlayerBadgeProps> = ({
@@ -25,21 +27,27 @@ export const PlayerBadge: React.FC<PlayerBadgeProps> = ({
   impactReaction = null,
   winStreak = 0,
   roundNumber = 1,
+  showPoints = true,
+  showPayouts = true,
 }) => {
   const initial = player.name.trim().charAt(0).toUpperCase() || 'P';
-  const { displayValue: animatedScore, flash } = useAnimatedScore(player.score);
+  const displayedScore = showPayouts
+    ? player.score
+    : player.score - (player.lastRoundDelta ?? 0);
+  const { displayValue: animatedScore, flash } = useAnimatedScore(displayedScore);
 
-  const onFire = winStreak >= 2;
-  const isWin = player.lastOutcome === 'win';
+  const onFire = showPayouts && winStreak >= 2;
+  const isWin = showPayouts && player.lastOutcome === 'win';
   const floatEmoji =
-    winStreak >= 2 || (isWin && (player.lastRoundDelta ?? 0) >= 50)
+    showPayouts && (winStreak >= 2 || (isWin && (player.lastRoundDelta ?? 0) >= 50))
       ? '🔥'
-      : player.lastOutcome === 'loss' || (isWin && (player.lastRoundDelta ?? 0) >= 100)
+      : showPayouts &&
+          (player.lastOutcome === 'loss' || (isWin && (player.lastRoundDelta ?? 0) >= 100))
         ? '💸'
         : null;
 
   const deltaText =
-    player.lastRoundDelta === null
+    !showPayouts || player.lastRoundDelta === null
       ? null
       : formatSignedMoney(player.lastRoundDelta);
 
@@ -48,7 +56,7 @@ export const PlayerBadge: React.FC<PlayerBadgeProps> = ({
       className={[
         'player-badge',
         isActive ? 'player-badge--active' : '',
-        player.lastOutcome ? `player-badge--${player.lastOutcome}` : '',
+        showPayouts && player.lastOutcome ? `player-badge--${player.lastOutcome}` : '',
         impactReaction ? `player-badge--hit-${impactReaction}` : '',
       ]
         .filter(Boolean)
@@ -134,7 +142,7 @@ export const PlayerBadge: React.FC<PlayerBadgeProps> = ({
         </div>
 
         <div className="player-badge__meta-row">
-          {handEval ? (
+          {handEval && showPoints ? (
             <span
               className={`hand-pill ${
                 handEval.isTwoFaceCards
@@ -168,7 +176,7 @@ export const PlayerBadge: React.FC<PlayerBadgeProps> = ({
         className={`player-badge__score-box ${
           flash ? `player-badge__score-box--${flash}` : ''
         }`}
-        aria-label={`${player.name} cash ${formatMoney(player.score)}`}
+        aria-label={`${player.name} cash ${formatMoney(displayedScore)}`}
       >
         <span className="player-badge__score-label">Cash</span>
         <span className="player-badge__score-value">

@@ -35,8 +35,8 @@ const RULES_CONTENT: Record<RulesLang, RulesCopy> = {
     stepsTitle: 'Simple Steps',
     steps: [
       {
-        title: '1. Place Bet ($5 – $500 · 10s)',
-        body: 'Choose a bet from $5 to $500 within 10 seconds (or $25 is placed automatically). The Banker deals once all players bet.',
+        title: '1. Place Bet ($5 – $500 · 15s)',
+        body: 'Choose a bet from $5 to $500 within 15 seconds (your selected bet is locked automatically when time expires). The Banker deals once all players bet.',
       },
       {
         title: '2. Deal 2 Cards',
