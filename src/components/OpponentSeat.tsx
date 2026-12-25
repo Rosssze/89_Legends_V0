@@ -22,6 +22,10 @@ interface OpponentSeatProps {
   cardsFaceUpOverride?: boolean;
   showPoints?: boolean;
   showPayouts?: boolean;
+  slamRevealed?: boolean;
+  bankerThirdHeartbeat?: boolean;
+  bankerThirdSlammed?: boolean;
+  bankerThirdDramatic?: boolean;
 }
 
 export const OpponentSeat: React.FC<OpponentSeatProps> = ({
@@ -36,15 +40,35 @@ export const OpponentSeat: React.FC<OpponentSeatProps> = ({
   cardsFaceUpOverride,
   showPoints = true,
   showPayouts = true,
+  slamRevealed = false,
+  bankerThirdHeartbeat = false,
+  bankerThirdSlammed = false,
+  bankerThirdDramatic = false,
 }) => {
-  const effectiveFaceUp = (cardFaceUp: boolean) =>
-    cardsFaceUpOverride !== undefined ? cardFaceUp && cardsFaceUpOverride : cardFaceUp;
+  const effectiveFaceUp = (cardFaceUp: boolean, index: number) => {
+    if (index === 2 && player.role === 'banker' && bankerThirdHeartbeat) {
+      return false;
+    }
+    if (
+      index === 2 &&
+      player.role === 'banker' &&
+      cardsFaceUpOverride !== undefined &&
+      !bankerThirdSlammed
+    ) {
+      return false;
+    }
+    return cardsFaceUpOverride !== undefined ? cardFaceUp && cardsFaceUpOverride : cardFaceUp;
+  };
   const showEval =
     showPoints &&
     player.revealed &&
     player.hand.length >= 2 &&
     (cardsFaceUpOverride === undefined || cardsFaceUpOverride);
   const handEval = showEval ? evaluateHand(player.hand) : null;
+  const fullEval = player.hand.length >= 2 ? evaluateHand(player.hand) : null;
+  const isSpecialHand = Boolean(
+    fullEval && (fullEval.isNatural89 || fullEval.isTwoFaceCards || fullEval.multiplier > 1)
+  );
   const displayedScore = showPayouts
     ? player.score
     : player.score - (player.lastRoundDelta ?? 0);
@@ -167,19 +191,34 @@ export const OpponentSeat: React.FC<OpponentSeatProps> = ({
       {/* Opponent Cards */}
       <div className="opp-seat__cards">
         {player.hand.length > 0 ? (
-          player.hand.map((card, index) => (
-            <div
-              key={index}
-              className="opp-seat__card-slot"
-              style={{ zIndex: index + 1 }}
-            >
-              <PlayingCard
-                card={{ ...card, faceUp: effectiveFaceUp(card.faceUp) }}
-                animation="deal-to-opponent"
-                goldenShine={Boolean(handEval?.isNatural89)}
-              />
-            </div>
-          ))
+          player.hand.map((card, index) => {
+            const isFaceUp = effectiveFaceUp(card.faceUp, index);
+            const isBankerThird = index === 2 && player.role === 'banker';
+            const cardSlam: 'none' | 'normal' | 'dramatic' =
+              slamRevealed && isFaceUp
+                ? isBankerThird && bankerThirdDramatic
+                  ? 'dramatic'
+                  : isSpecialHand
+                    ? 'dramatic'
+                    : 'normal'
+                : 'none';
+            return (
+              <div
+                key={index}
+                className="opp-seat__card-slot"
+                style={{ zIndex: index + 1 }}
+              >
+                <PlayingCard
+                  card={{ ...card, faceUp: isFaceUp }}
+                  animation="deal-to-opponent"
+                  goldenShine={Boolean(handEval?.isNatural89)}
+                  slam={cardSlam}
+                  slamDelayMs={isBankerThird ? 0 : index * 120}
+                  heartbeat={isBankerThird && bankerThirdHeartbeat}
+                />
+              </div>
+            );
+          })
         ) : (
           <span className="opp-seat__bet-waiting">
             {player.role === 'banker' ? 'Banker' : `Bet ${formatMoney(player.bet)}`}

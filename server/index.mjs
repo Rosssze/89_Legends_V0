@@ -570,6 +570,7 @@ io.on('connection', (socket) => {
       activePlayerIndex: null,
       statusMessage: 'Share the room code or invite link with friends!',
       loans: [],
+      loanRequests: [],
       timers: [],
       lastThrowByPlayer: new Map(),
     };
@@ -888,6 +889,7 @@ io.on('connection', (socket) => {
     ctx.room.roundNumber = 1;
     ctx.room.bankerRoundCount = 1;
     ctx.room.loans = [];
+    ctx.room.loanRequests = [];
     enterBettingPhase(ctx.room, true);
   });
 
@@ -898,6 +900,36 @@ io.on('connection', (socket) => {
     ctx.seat.score += 1000;
     broadcastRoom(ctx.room);
   });
+
+  const applyApprovedLoan = (room, borrower, lender, roundedAmount) => {
+    lender.score -= roundedAmount;
+    borrower.score += roundedAmount;
+
+    if (!Array.isArray(room.loans)) {
+      room.loans = [];
+    }
+
+    const existing = room.loans.find(
+      (l) => l.borrowerId === borrower.id && l.lenderId === lender.id && l.remaining > 0,
+    );
+    if (existing) {
+      existing.amount += roundedAmount;
+      existing.remaining += roundedAmount;
+      existing.borrowerName = borrower.name;
+      existing.lenderName = lender.name;
+    } else {
+      room.loans.push({
+        id: `loan-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        borrowerId: borrower.id,
+        borrowerName: borrower.name,
+        lenderId: lender.id,
+        lenderName: lender.name,
+        amount: roundedAmount,
+        remaining: roundedAmount,
+        createdAt: Date.now(),
+      });
+    }
+  };
 
   socket.on('borrow_money', (payload, ack) => {
     const ctx = getBoundContext(socket);
@@ -930,37 +962,102 @@ io.on('connection', (socket) => {
       return;
     }
 
-    lender.score -= roundedAmount;
-    borrower.score += roundedAmount;
-
-    if (!Array.isArray(room.loans)) {
-      room.loans = [];
+    // AI bots consent automatically
+    if (lender.isBot) {
+      applyApprovedLoan(room, borrower, lender, roundedAmount);
+      room.statusMessage = `${lender.name} agreed to lend $${roundedAmount} to ${borrower.name}.`;
+      broadcastRoom(room);
+      ack?.({ ok: true, pending: false });
+      return;
     }
 
-    const existing = room.loans.find(
-      (l) => l.borrowerId === borrower.id && l.lenderId === lender.id && l.remaining > 0,
+    // Human players must be notified and give consent
+    if (!Array.isArray(room.loanRequests)) {
+      room.loanRequests = [];
+    }
+
+    const existingReq = room.loanRequests.find(
+      (r) => r.borrowerId === borrower.id && r.lenderId === lender.id,
     );
-    if (existing) {
-      existing.amount += roundedAmount;
-      existing.remaining += roundedAmount;
-      existing.borrowerName = borrower.name;
-      existing.lenderName = lender.name;
-    } else {
-      room.loans.push({
-        id: `loan-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-        borrowerId: borrower.id,
-        borrowerName: borrower.name,
-        lenderId: lender.id,
-        lenderName: lender.name,
-        amount: roundedAmount,
-        remaining: roundedAmount,
-        createdAt: Date.now(),
-      });
+    const request = existingReq
+      ? Object.assign(existingReq, {
+          amount: roundedAmount,
+          borrowerName: borrower.name,
+          lenderName: lender.name,
+          createdAt: Date.now(),
+        })
+      : {
+          id: `lreq-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+          borrowerId: borrower.id,
+          borrowerName: borrower.name,
+          lenderId: lender.id,
+          lenderName: lender.name,
+          amount: roundedAmount,
+          createdAt: Date.now(),
+        };
+
+    if (!existingReq) {
+      room.loanRequests.push(request);
     }
 
-    room.statusMessage = `${borrower.name} borrowed $${roundedAmount} from ${lender.name}.`;
+    room.statusMessage = `${borrower.name} is asking ${lender.name} to borrow $${roundedAmount}…`;
     broadcastRoom(room);
-    ack?.({ ok: true });
+    ack?.({ ok: true, pending: true, request });
+  });
+
+  socket.on('respond_loan_request', (payload, ack) => {
+    const ctx = getBoundContext(socket);
+    if (!ctx) {
+      ack?.({ ok: false, error: 'Room not found.' });
+      return;
+    }
+
+    const { room, seat: lender } = ctx;
+    const requestId = typeof payload?.requestId === 'string' ? payload.requestId : '';
+    const approve = Boolean(payload?.approve);
+
+    if (!Array.isArray(room.loanRequests)) {
+      room.loanRequests = [];
+    }
+
+    const reqIndex = room.loanRequests.findIndex(
+      (r) => r.id === requestId && r.lenderId === lender.id,
+    );
+    if (reqIndex === -1) {
+      ack?.({ ok: false, error: 'Loan request not found or already handled.' });
+      return;
+    }
+
+    const [req] = room.loanRequests.splice(reqIndex, 1);
+    const borrower = room.players.find((p) => p.id === req.borrowerId);
+
+    if (!approve) {
+      room.statusMessage = `${lender.name} declined ${req.borrowerName}'s loan request ($${req.amount}).`;
+      broadcastRoom(room);
+      ack?.({ ok: true, approved: false });
+      return;
+    }
+
+    if (!borrower) {
+      ack?.({ ok: false, error: 'Borrower is no longer in the room.' });
+      broadcastRoom(room);
+      return;
+    }
+    if (borrower.score >= 0) {
+      ack?.({ ok: false, error: `${borrower.name}'s cash is no longer negative.` });
+      broadcastRoom(room);
+      return;
+    }
+    if (lender.score < req.amount) {
+      ack?.({ ok: false, error: 'You no longer have enough cash for this loan.' });
+      broadcastRoom(room);
+      return;
+    }
+
+    applyApprovedLoan(room, borrower, lender, req.amount);
+    room.statusMessage = `${lender.name} agreed to lend $${req.amount} to ${borrower.name}!`;
+    broadcastRoom(room);
+    ack?.({ ok: true, approved: true });
   });
 
   socket.on('repay_loan', (payload, ack) => {

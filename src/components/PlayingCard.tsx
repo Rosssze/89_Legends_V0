@@ -19,6 +19,16 @@ interface PlayingCardProps {
   className?: string;
   /** Triggers a golden shine sweep across the card (used for Natural 8/9) */
   goldenShine?: boolean;
+  /** Card slam ("甩牌") reveal animation */
+  slam?: 'none' | 'normal' | 'dramatic';
+  /** Optional stagger delay in ms for slam animation */
+  slamDelayMs?: number;
+  /** Raised & pulsing face-down state indicating the card can be swiped/tapped to throw */
+  throwable?: boolean;
+  /** Heartbeat pulse while hovering face-down (Banker's 3rd card) */
+  heartbeat?: boolean;
+  /** Live upward drag offset in px during swipe-to-throw */
+  dragOffsetY?: number;
 }
 
 interface PipPosition {
@@ -519,6 +529,11 @@ export const PlayingCard: React.FC<PlayingCardProps> = ({
   style,
   className = '',
   goldenShine = false,
+  slam = 'none',
+  slamDelayMs = 0,
+  throwable = false,
+  heartbeat = false,
+  dragOffsetY = 0,
 }) => {
   const red = isRedSuit(card.suit);
   const isCourt = card.rank === 'J' || card.rank === 'Q' || card.rank === 'K';
@@ -545,16 +560,29 @@ export const PlayingCard: React.FC<PlayingCardProps> = ({
     interactive ? 'playing-card--interactive' : '',
     selected ? 'playing-card--selected' : '',
     goldenShine && card.faceUp ? 'playing-card--natural-shine' : '',
-    animation !== 'none' ? `playing-card--anim-${animation}` : '',
+    slam !== 'none' ? `playing-card--slam-${slam}` : '',
+    throwable && !card.faceUp ? 'playing-card--throwable' : '',
+    heartbeat && !card.faceUp ? 'playing-card--heartbeat' : '',
+    slam === 'none' && animation !== 'none' ? `playing-card--anim-${animation}` : '',
     className,
   ]
     .filter(Boolean)
     .join(' ');
 
+  const mergedStyle: React.CSSProperties = {
+    ...style,
+    ...(slam !== 'none' && slamDelayMs > 0
+      ? ({ '--slam-delay': `${slamDelayMs}ms` } as React.CSSProperties)
+      : {}),
+    ...(dragOffsetY !== 0 && !card.faceUp
+      ? { transform: `translate3d(0, ${dragOffsetY}px, 0) scale(1.06)` }
+      : {}),
+  };
+
   return (
     <div
       className={rootClasses}
-      style={style}
+      style={mergedStyle}
       onClick={handleClick}
       onKeyDown={handleKeyDown}
       role={interactive ? 'button' : 'img'}
@@ -562,6 +590,14 @@ export const PlayingCard: React.FC<PlayingCardProps> = ({
       aria-pressed={interactive ? selected : undefined}
       aria-label={card.faceUp ? getCardLabel(card) : 'Face-down card'}
     >
+      {slam !== 'none' && card.faceUp && (
+        <span
+          className={`playing-card__impact-ring ${
+            slam === 'dramatic' ? 'playing-card__impact-ring--gold' : ''
+          }`}
+          aria-hidden="true"
+        />
+      )}
       <div className="playing-card__inner">
         {/* Card Front — only populated when faceUp so hidden cards never leak into DOM */}
         <div className="playing-card__face playing-card__front">

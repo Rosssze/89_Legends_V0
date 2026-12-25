@@ -131,6 +131,75 @@ class SoundEngine {
   }
 
   /**
+   * Crisp table slam ("甩牌") impact sound using Web Audio API.
+   * `strong` adds extra low-end punch and shimmer for special hands / fast flicks.
+   */
+  public playCardSlam(strong = false): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+
+    const now = ctx.currentTime;
+
+    // Low felt thud
+    const osc = ctx.createOscillator();
+    const oscGain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(strong ? 150 : 125, now);
+    osc.frequency.exponentialRampToValueAtTime(strong ? 36 : 44, now + (strong ? 0.14 : 0.1));
+
+    oscGain.gain.setValueAtTime(strong ? 0.34 : 0.22, now);
+    oscGain.gain.exponentialRampToValueAtTime(0.001, now + (strong ? 0.15 : 0.11));
+
+    osc.connect(oscGain);
+    oscGain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + (strong ? 0.16 : 0.12));
+
+    // Crisp card slap noise burst
+    const slapDur = strong ? 0.075 : 0.055;
+    const bufferSize = Math.floor(ctx.sampleRate * slapDur);
+    const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) {
+      const env = Math.pow(1 - i / bufferSize, 2.4);
+      data[i] = (Math.random() * 2 - 1) * env;
+    }
+
+    const noise = ctx.createBufferSource();
+    noise.buffer = buffer;
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(strong ? 1900 : 1650, now);
+    filter.Q.value = 1.1;
+
+    const noiseGain = ctx.createGain();
+    noiseGain.gain.setValueAtTime(strong ? 0.28 : 0.18, now);
+    noiseGain.gain.exponentialRampToValueAtTime(0.001, now + slapDur);
+
+    noise.connect(filter);
+    filter.connect(noiseGain);
+    noiseGain.connect(ctx.destination);
+    noise.start(now);
+    noise.stop(now + slapDur);
+
+    // Subtle golden chime accent for dramatic slams
+    if (strong) {
+      const chime = ctx.createOscillator();
+      const chimeGain = ctx.createGain();
+      chime.type = 'triangle';
+      chime.frequency.setValueAtTime(880, now + 0.015);
+      chime.frequency.exponentialRampToValueAtTime(1320, now + 0.14);
+      chimeGain.gain.setValueAtTime(0.07, now + 0.015);
+      chimeGain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+      chime.connect(chimeGain);
+      chimeGain.connect(ctx.destination);
+      chime.start(now + 0.015);
+      chime.stop(now + 0.19);
+    }
+  }
+
+  /**
    * Rapid riffle-shuffle flutter played when starting or restarting a game.
    */
   public playShuffle(): void {

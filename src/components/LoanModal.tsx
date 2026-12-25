@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import type { LoanRecord, Player } from '../types/game';
+import type { LoanRecord, LoanRequest, Player } from '../types/game';
 import './LoanModal.css';
 
 export interface LoanModalProps {
@@ -8,9 +8,11 @@ export interface LoanModalProps {
   myScore: number;
   players: Player[];
   loans: LoanRecord[];
+  loanRequests?: LoanRequest[];
   canTransact: boolean;
   onBorrow: (lenderId: string, amount: number) => void;
   onRepay: (loanId: string, amount?: number) => void;
+  onRespondRequest?: (requestId: string, approve: boolean) => void;
   onClose: () => void;
 }
 
@@ -19,9 +21,11 @@ export const LoanModal: React.FC<LoanModalProps> = ({
   myScore,
   players,
   loans,
+  loanRequests = [],
   canTransact,
   onBorrow,
   onRepay,
+  onRespondRequest,
   onClose,
 }) => {
   const eligibleLenders = useMemo(
@@ -87,6 +91,20 @@ export const LoanModal: React.FC<LoanModalProps> = ({
     [owedToMe],
   );
 
+  const incomingRequests = useMemo(
+    () => loanRequests.filter((r) => r.lenderId === myId),
+    [loanRequests, myId],
+  );
+
+  const outgoingRequests = useMemo(
+    () => loanRequests.filter((r) => r.borrowerId === myId),
+    [loanRequests, myId],
+  );
+
+  const pendingToSelectedLender = outgoingRequests.find(
+    (r) => r.lenderId === effectiveLenderId,
+  );
+
   const quickAmounts = [50, 100, 250, 500];
 
   const handleBorrowSubmit = (e: React.FormEvent) => {
@@ -143,6 +161,45 @@ export const LoanModal: React.FC<LoanModalProps> = ({
         )}
 
         <div className="loan-modal-body">
+          {/* Incoming Loan Requests (Lender Consent) */}
+          {incomingRequests.length > 0 && (
+            <section className="loan-section loan-section--requests">
+              <div className="loan-section-head">
+                <h3>🔔 Loan Requests for You</h3>
+                <span className="loan-count">{incomingRequests.length}</span>
+              </div>
+              <ul className="loan-list">
+                {incomingRequests.map((req) => (
+                  <li key={req.id} className="loan-item loan-item--request">
+                    <div className="loan-item-info">
+                      <strong>{req.borrowerName} asks to borrow</strong>
+                      <span className="loan-item-meta">
+                        Amount: <b>${req.amount.toLocaleString()}</b>
+                      </span>
+                    </div>
+                    <div className="loan-request-actions">
+                      <button
+                        type="button"
+                        className="loan-approve-btn"
+                        disabled={myScore < req.amount}
+                        onClick={() => onRespondRequest?.(req.id, true)}
+                      >
+                        ✓ Approve
+                      </button>
+                      <button
+                        type="button"
+                        className="loan-decline-btn"
+                        onClick={() => onRespondRequest?.(req.id, false)}
+                      >
+                        ✕ Decline
+                      </button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
           {/* Borrow Section — available when player cash is negative */}
           <section className="loan-section">
             <div className="loan-section-head">
@@ -246,13 +303,24 @@ export const LoanModal: React.FC<LoanModalProps> = ({
                 <button
                   type="submit"
                   className="loan-submit-btn"
-                  disabled={!canTransact || clampedBorrowAmount < 5}
+                  disabled={!canTransact || clampedBorrowAmount < 5 || Boolean(pendingToSelectedLender)}
                 >
-                  Borrow ${clampedBorrowAmount.toLocaleString()} from{' '}
-                  {selectedLender?.role === 'banker' ? 'Banker ' : ''}
-                  {selectedLender?.name}
+                  {pendingToSelectedLender
+                    ? `⏳ Waiting for ${selectedLender?.name}'s consent ($${pendingToSelectedLender.amount})…`
+                    : `Request $${clampedBorrowAmount.toLocaleString()} from ${
+                        selectedLender?.role === 'banker' ? 'Banker ' : ''
+                      }${selectedLender?.name}`}
                 </button>
               </form>
+            )}
+
+            {outgoingRequests.length > 0 && (
+              <div className="loan-pending-note" data-testid="loan-pending-note">
+                ⏳ Pending consent:{' '}
+                {outgoingRequests
+                  .map((r) => `${r.lenderName} ($${r.amount.toLocaleString()})`)
+                  .join(', ')}
+              </div>
             )}
           </section>
 

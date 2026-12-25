@@ -177,18 +177,68 @@ test('Borrow and repay loans lifecycle in multiplayer', async (t) => {
   const lenderBefore = room.players.find((p) => p.id === lenderId).score;
   assert.ok(debtorBefore < 0);
 
-  // 3. Borrow $250 from lender
+  // 3. Request $250 from lender -> creates pending request requiring lender consent
   const borrowAmount = 250;
-  const borrowStatePromise = waitForRoomWhere(
-    alice,
-    (r) => Array.isArray(r.loans) && r.loans.length === 1
+  const reqPromise = waitForRoomWhere(
+    lenderSock,
+    (r) => Array.isArray(r.loanRequests) && r.loanRequests.length === 1
   );
   const borrowRes = await emitAck(debtorSock, 'borrow_money', {
     lenderId,
     amount: borrowAmount,
   });
   assert.equal(borrowRes.ok, true);
-  room = await borrowStatePromise;
+  assert.equal(borrowRes.pending, true);
+  room = await reqPromise;
+  assert.equal(room.loans.length, 0);
+  assert.equal(room.players.find((p) => p.id === debtorId).score, debtorBefore);
+
+  const reqId = room.loanRequests[0].id;
+
+  // Non-lender (borrower) cannot approve own loan request
+  const selfApprove = await emitAck(debtorSock, 'respond_loan_request', {
+    requestId: reqId,
+    approve: true,
+  });
+  assert.equal(selfApprove.ok, false);
+
+  // Lender declines first request -> no loan created
+  const declinePromise = waitForRoomWhere(
+    debtorSock,
+    (r) => Array.isArray(r.loanRequests) && r.loanRequests.length === 0
+  );
+  const declineRes = await emitAck(lenderSock, 'respond_loan_request', {
+    requestId: reqId,
+    approve: false,
+  });
+  assert.equal(declineRes.ok, true);
+  assert.equal(declineRes.approved, false);
+  room = await declinePromise;
+  assert.equal(room.loans.length, 0);
+
+  // Request again and lender approves
+  const req2Promise = waitForRoomWhere(
+    lenderSock,
+    (r) => Array.isArray(r.loanRequests) && r.loanRequests.length === 1
+  );
+  const borrowRes2 = await emitAck(debtorSock, 'borrow_money', {
+    lenderId,
+    amount: borrowAmount,
+  });
+  assert.equal(borrowRes2.ok, true);
+  room = await req2Promise;
+
+  const approvePromise = waitForRoomWhere(
+    alice,
+    (r) => Array.isArray(r.loans) && r.loans.length === 1 && r.loanRequests.length === 0
+  );
+  const approveRes = await emitAck(lenderSock, 'respond_loan_request', {
+    requestId: room.loanRequests[0].id,
+    approve: true,
+  });
+  assert.equal(approveRes.ok, true);
+  assert.equal(approveRes.approved, true);
+  room = await approvePromise;
 
   const debtorAfterBorrow = room.players.find((p) => p.id === debtorId).score;
   const lenderAfterBorrow = room.players.find((p) => p.id === lenderId).score;

@@ -125,6 +125,16 @@ export interface LoanRecord {
   createdAt: number;
 }
 
+export interface LoanRequest {
+  id: string;
+  borrowerId: string;
+  borrowerName: string;
+  lenderId: string;
+  lenderName: string;
+  amount: number;
+  createdAt: number;
+}
+
 export interface TableState {
   deck: CardData[];
   players: Player[];

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   CardData,
   Player,
@@ -33,9 +33,11 @@ import { ReactionBar, ReactionOverlay, ThrowMenu } from './ReactionOverlay';
 import { AudioControls } from './AudioControls';
 import { BankerRotationControl } from './BankerRotationControl';
 import { LoanModal } from './LoanModal';
+import { GameSummaryModal } from './GameSummaryModal';
 import { TableAtmosphere } from './TableAtmosphere';
 import { useWinStreaks } from '../hooks/useWinStreaks';
 import { useSettlementReveal } from '../hooks/useSettlementReveal';
+import { usePlayerCardSlam } from '../hooks/usePlayerCardSlam';
 import { VictoryCelebration } from './victory/VictoryCelebration';
 import {
   buildVictoryPayload,
@@ -110,6 +112,7 @@ export const OnlineRoom: React.FC<OnlineRoomProps> = ({
   const [room, setRoom] = useState<MultiplayerRoomState>(initialRoom);
   const [showRules, setShowRules] = useState(false);
   const [showLoans, setShowLoans] = useState(false);
+  const [showSummary, setShowSummary] = useState(false);
   const [copied, setCopied] = useState(false);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [reactions, setReactions] = useState<ReactionEvent[]>([]);
@@ -145,16 +148,42 @@ export const OnlineRoom: React.FC<OnlineRoomProps> = ({
     };
   }, []);
 
+  const [tableSlamKind, setTableSlamKind] = useState<'normal' | 'dramatic' | null>(null);
+  const triggerSlamShake = useCallback((kind: 'normal' | 'dramatic') => {
+    setTableSlamKind(kind);
+    const clearT = window.setTimeout(() => {
+      setTableSlamKind((curr) => (curr === kind ? null : curr));
+    }, kind === 'dramatic' ? 180 : 120);
+    reactionTimersRef.current.push(clearT);
+  }, []);
+
   const seatPlayersForStreaks = useMemo(
     () => room.players.map((p) => toSeatPlayer(p, p.id === mySocketId)),
     [room.players, mySocketId],
   );
   const winStreaks = useWinStreaks(room.roundNumber, room.phase, seatPlayersForStreaks);
+  const myHand = useMemo(
+    () => room.players.find((p) => p.id === mySocketId)?.hand ?? [],
+    [room.players, mySocketId],
+  );
+  const cardSlam = usePlayerCardSlam(
+    room.phase,
+    room.roundNumber,
+    myHand,
+    triggerSlamShake,
+  );
   const revealOpponents = useMemo(
     () => seatPlayersForStreaks.filter((p) => p.id !== mySocketId),
     [seatPlayersForStreaks, mySocketId],
   );
-  const reveal = useSettlementReveal(room.phase, room.roundNumber, revealOpponents);
+  const reveal = useSettlementReveal(
+    room.phase,
+    room.roundNumber,
+    revealOpponents,
+    myHand,
+    cardSlam.isHoldingSettlement,
+    triggerSlamShake,
+  );
 
   const natural9PlayerIds = useMemo(() => {
     const ids = new Set<string>();
@@ -640,8 +669,54 @@ export const OnlineRoom: React.FC<OnlineRoomProps> = ({
   // ================= LIVE MULTIPLAYER TABLE =================
   const mySeatPlayer = me ? toSeatPlayer(me, true) : null;
 
+  const myIncomingLoanRequests = (room.loanRequests ?? []).filter(
+    (r) => r.lenderId === mySocketId,
+  );
+
   return (
     <div className="casino-room">
+      {myIncomingLoanRequests.length > 0 && (
+        <div
+          className="loan-consent-banner"
+          role="alert"
+          data-testid="loan-consent-banner"
+        >
+          <span className="loan-consent-banner__text">
+            💸 <b>{myIncomingLoanRequests[0].borrowerName}</b> asks to borrow{' '}
+            <b>${myIncomingLoanRequests[0].amount.toLocaleString()}</b> from you
+          </span>
+          <div className="loan-request-actions">
+            <button
+              type="button"
+              className="loan-approve-btn"
+              disabled={(me?.score ?? 0) < myIncomingLoanRequests[0].amount}
+              onClick={() => {
+                soundEngine.playButtonClick();
+                getSocket().emit('respond_loan_request', {
+                  requestId: myIncomingLoanRequests[0].id,
+                  approve: true,
+                });
+              }}
+            >
+              ✓ Approve &amp; Lend
+            </button>
+            <button
+              type="button"
+              className="loan-decline-btn"
+              onClick={() => {
+                soundEngine.playButtonClick();
+                getSocket().emit('respond_loan_request', {
+                  requestId: myIncomingLoanRequests[0].id,
+                  approve: false,
+                });
+              }}
+            >
+              ✕ Decline
+            </button>
+          </div>
+        </div>
+      )}
+
       <header className="table-header">
         <div className="table-header__brand">
           <img
@@ -753,7 +828,10 @@ export const OnlineRoom: React.FC<OnlineRoomProps> = ({
             id="leave-room-btn"
             type="button"
             className="btn-table-control"
-            onClick={handleLeave}
+            onClick={() => {
+              soundEngine.playButtonClick();
+              setShowSummary(true);
+            }}
           >
             <span>Leave</span>
           </button>
@@ -765,7 +843,7 @@ export const OnlineRoom: React.FC<OnlineRoomProps> = ({
           <div
             className={`table-felt table-felt--${densityTier} ${
               tableImpactKind ? `table-felt--impact-${tableImpactKind}` : ''
-            }`}
+            } ${tableSlamKind ? `table-felt--slam-${tableSlamKind}` : ''}`}
           >
             <div className="table-felt__inlay" aria-hidden="true">
               <span className="table-felt__watermark">89</span>
@@ -782,6 +860,10 @@ export const OnlineRoom: React.FC<OnlineRoomProps> = ({
                 const otherHasNat9 =
                   natural9PlayerIds.size > 0 &&
                   Array.from(natural9PlayerIds).some((id) => id !== seat.id);
+                const isSeatFlipped =
+                  room.phase === 'showdown' &&
+                  !cardSlam.isHoldingSettlement &&
+                  (reveal.stage !== 'flipping' || reveal.flippedSeatIds.has(seat.id));
                 return (
                   <OpponentSeat
                     key={seat.id}
@@ -794,12 +876,26 @@ export const OnlineRoom: React.FC<OnlineRoomProps> = ({
                     roundNumber={room.roundNumber}
                     otherPlayerHasNatural9={otherHasNat9}
                     cardsFaceUpOverride={
-                      room.phase === 'showdown' && reveal.stage === 'flipping'
-                        ? reveal.flippedSeatIds.has(seat.id)
+                      room.phase === 'showdown'
+                        ? cardSlam.isHoldingSettlement
+                          ? false
+                          : reveal.stage === 'flipping'
+                            ? reveal.flippedSeatIds.has(seat.id)
+                            : true
                         : undefined
                     }
                     showPoints={reveal.showPoints}
                     showPayouts={reveal.showPayouts}
+                    slamRevealed={isSeatFlipped}
+                    bankerThirdHeartbeat={
+                      seat.role === 'banker' && reveal.bankerThirdHeartbeat
+                    }
+                    bankerThirdSlammed={
+                      seat.role === 'banker' && reveal.bankerThirdSlammed
+                    }
+                    bankerThirdDramatic={
+                      seat.role === 'banker' && reveal.bankerThirdFlippedResult
+                    }
                   />
                 );
               })}
@@ -1102,33 +1198,66 @@ export const OnlineRoom: React.FC<OnlineRoomProps> = ({
             {/* Your Seat (Bottom) */}
             {mySeatPlayer && (
               <section className="seat-zone seat-zone--player" aria-label="Your seat">
+                {((room.phase !== 'betting' &&
+                  room.phase !== 'dealing' &&
+                  mySeatPlayer.hand.length === 2 &&
+                  !cardSlam.initialCardsSlammed) ||
+                  cardSlam.thirdCardPending) && (
+                  <div className="throw-hint-pill" data-testid="throw-hint-pill">
+                    <span>👆 Swipe up to throw! · 向上甩牌！</span>
+                  </div>
+                )}
+
                 <div className="card-hand card-hand--player">
                   {mySeatPlayer.hand.length > 0 ? (
-                    mySeatPlayer.hand.map((card, index) => (
-                      <div
-                        key={card.id}
-                        className="card-hand__slot"
-                        style={getPlayerFanStyle(index, mySeatPlayer.hand.length)}
-                      >
-                        <PlayingCard
-                          card={card}
-                          interactive={card.faceUp}
-                          selected={selectedCardId === card.id}
-                          goldenShine={Boolean(
-                            mySeatPlayer.revealed && myHandEval?.isNatural89
-                          )}
-                          onClick={(clicked) => {
-                            soundEngine.playButtonClick();
-                            setSelectedCardId((prev) =>
-                              prev === clicked.id ? null : clicked.id
-                            );
-                          }}
-                          animation={
-                            index === 2 ? 'play-center' : 'deal-to-player'
-                          }
-                        />
-                      </div>
-                    ))
+                    mySeatPlayer.hand.map((card, index) => {
+                      const isInitialPending =
+                        index < 2 &&
+                        room.phase !== 'betting' &&
+                        room.phase !== 'dealing' &&
+                        !cardSlam.initialCardsSlammed;
+                      const isThirdPending = index === 2 && cardSlam.thirdCardPending;
+                      const isThrowable = isInitialPending || isThirdPending;
+                      const effectiveFaceUp = isThrowable ? false : card.faceUp;
+                      const cardSlamStyle: 'none' | 'normal' | 'dramatic' =
+                        index < 2 && cardSlam.initialCardsSlammed
+                          ? cardSlam.initialSlamStyle
+                          : index === 2 && !cardSlam.thirdCardPending
+                            ? cardSlam.thirdSlamStyle
+                            : 'none';
+
+                      return (
+                        <div
+                          key={card.id}
+                          className="card-hand__slot"
+                          style={getPlayerFanStyle(index, mySeatPlayer.hand.length)}
+                          {...(isThrowable ? cardSlam.pointerHandlers : {})}
+                        >
+                          <PlayingCard
+                            card={{ ...card, faceUp: effectiveFaceUp }}
+                            interactive={effectiveFaceUp}
+                            selected={selectedCardId === card.id}
+                            goldenShine={Boolean(
+                              mySeatPlayer.revealed && myHandEval?.isNatural89
+                            )}
+                            slam={cardSlamStyle}
+                            slamDelayMs={index < 2 ? index * 120 : 0}
+                            throwable={isThrowable}
+                            dragOffsetY={isThrowable ? cardSlam.dragOffsetY : 0}
+                            onClick={(clicked) => {
+                              if (!effectiveFaceUp) return;
+                              soundEngine.playButtonClick();
+                              setSelectedCardId((prev) =>
+                                prev === clicked.id ? null : clicked.id
+                              );
+                            }}
+                            animation={
+                              index === 2 ? 'play-center' : 'deal-to-player'
+                            }
+                          />
+                        </div>
+                      );
+                    })
                   ) : (
                     <div className="empty-hand-prompt">
                       {mySeatPlayer.role === 'player'
@@ -1149,7 +1278,11 @@ export const OnlineRoom: React.FC<OnlineRoomProps> = ({
                 impactReaction={impactedTargets[mySeatPlayer.id] ?? null}
                 winStreak={winStreaks[mySeatPlayer.id] ?? 0}
                 roundNumber={room.roundNumber}
-                showPoints={reveal.showPoints}
+                showPoints={
+                  reveal.showPoints &&
+                  cardSlam.initialCardsSlammed &&
+                  !cardSlam.thirdCardPending
+                }
                 showPayouts={reveal.showPayouts}
               />
             </section>
@@ -1198,6 +1331,7 @@ export const OnlineRoom: React.FC<OnlineRoomProps> = ({
           myScore={mySeatPlayer.score}
           players={room.players.map((p) => toSeatPlayer(p, p.id === mySocketId))}
           loans={room.loans ?? []}
+          loanRequests={room.loanRequests ?? []}
           canTransact={room.phase === 'betting' || room.phase === 'showdown'}
           onBorrow={(lenderId, amount) => {
             soundEngine.playButtonClick();
@@ -1207,7 +1341,29 @@ export const OnlineRoom: React.FC<OnlineRoomProps> = ({
             soundEngine.playButtonClick();
             getSocket().emit('repay_loan', { loanId, amount });
           }}
+          onRespondRequest={(requestId, approve) => {
+            soundEngine.playButtonClick();
+            getSocket().emit('respond_loan_request', { requestId, approve });
+          }}
           onClose={() => setShowLoans(false)}
+        />
+      )}
+
+      {showSummary && (
+        <GameSummaryModal
+          players={room.players.map((p) => toSeatPlayer(p, p.id === mySocketId))}
+          myId={mySocketId}
+          roundNumber={room.roundNumber}
+          roomCode={room.code}
+          loans={room.loans ?? []}
+          onStay={() => {
+            soundEngine.playButtonClick();
+            setShowSummary(false);
+          }}
+          onConfirmLeave={() => {
+            setShowSummary(false);
+            handleLeave();
+          }}
         />
       )}
     </div>
