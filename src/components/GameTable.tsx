@@ -883,13 +883,13 @@ export const GameTable: React.FC<GameTableProps> = ({
                       : table.phase !== 'betting' &&
                           humanPlayer.hand.length >= 2 &&
                           !cardSlam.bothInitialRevealed
-                        ? 'Your cards are dealt — tap or swipe up to reveal!'
+                        ? 'Your cards are dealt — drag to peel (or tap) to reveal!'
                         : humanPlayer.hand.length === 3 &&
                             cardSlam.thirdCardPhase !== 'landed'
                           ? cardSlam.thirdCardPhase === 'hovering' ||
                               cardSlam.thirdCardPhase === 'slamming'
-                            ? 'Throwing your 3rd card…'
-                            : 'Swipe up or tap to throw your 3rd card!'
+                            ? 'Revealing your 3rd card…'
+                            : 'Drag slowly to peel your 3rd card (or tap)!'
                           : table.phase === 'showdown' && !reveal.showPayouts
                             ? reveal.showPoints
                               ? 'All hands revealed — counting points…'
@@ -1086,13 +1086,13 @@ export const GameTable: React.FC<GameTableProps> = ({
                 humanPlayer.hand.length >= 2 &&
                 !cardSlam.bothInitialRevealed && (
                   <div className="throw-hint-pill" data-testid="throw-hint-pill">
-                    <span>👆 Tap or swipe up to reveal! · 㩒或者向上甩開牌！</span>
+                    <span>👆 Drag up or left to peel (or tap) · 慢慢捽開！</span>
                   </div>
                 )}
 
               {cardSlam.thirdCardPhase === 'pending' && (
                 <div className="throw-hint-pill" data-testid="throw-hint-pill">
-                  <span>👆 Swipe up to throw! · 向上甩牌！</span>
+                  <span>👆 Drag slowly to peel 3rd card · 慢慢捽開第三隻牌！</span>
                 </div>
               )}
 
@@ -1109,6 +1109,7 @@ export const GameTable: React.FC<GameTableProps> = ({
                     const isThirdHovering =
                       index === 2 && cardSlam.thirdCardPhase === 'hovering';
                     const isThrowable = isInitialPending || isThirdPending;
+                    const isPeelingThisCard = cardSlam.activePeelIndex === index;
                     const effectiveFaceUp =
                       table.phase === 'betting' || table.phase === 'dealing'
                         ? false
@@ -1145,11 +1146,11 @@ export const GameTable: React.FC<GameTableProps> = ({
                           slam={cardSlamStyle}
                           throwable={isThrowable}
                           throwHover={isThirdHovering}
-                          dragOffsetY={
-                            isThrowable && cardSlam.activeDragIndex === index
-                              ? cardSlam.dragOffsetY
-                              : 0
-                          }
+                          peelProgress={isPeelingThisCard ? cardSlam.peelProgress : 0}
+                          peelDirection={cardSlam.peelDirection}
+                          peelSpringBack={isPeelingThisCard && cardSlam.peelSpringBack}
+                          peelGoldGlow={cardSlam.isSpecialHand}
+                          showPeelHint={isThrowable}
                           onClick={(clicked) => {
                             if (!effectiveFaceUp) return;
                             soundEngine.playButtonClick();

@@ -560,3 +560,251 @@
     transform: scale(1.78);
   }
 }
+
+/* ==========================================================================
+   Slow Card Peel ("捽牌") Visuals — Curl, Shadow, Bend Highlight, Gold Leak
+   ========================================================================== */
+
+.playing-card--peeling {
+  animation: none !important;
+  transform: translateY(-16px) scale(1.06);
+  cursor: grabbing;
+  touch-action: none;
+  z-index: 38;
+}
+
+.playing-card--peeling .playing-card__inner {
+  transition: none;
+}
+
+.playing-card__peel-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: var(--card-radius);
+  overflow: visible;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.playing-card__peel-under,
+.playing-card__peel-back {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--card-radius);
+  overflow: hidden;
+  backface-visibility: visible;
+  transform: none;
+}
+
+.playing-card__peel-under {
+  background: linear-gradient(160deg, var(--card-ivory) 0%, var(--card-ivory-shade) 100%);
+  border: 1px solid #d5ccb7;
+  box-shadow: var(--shadow-card-lifted);
+  z-index: 1;
+}
+
+.playing-card__peel-back {
+  background: var(--card-ivory);
+  padding: 5.5%;
+  border: 1px solid #d5ccb7;
+  box-shadow: var(--shadow-card-lifted);
+  z-index: 2;
+}
+
+/* Soft cast shadow under the lifted card stock onto the revealed card face */
+.playing-card__peel-shadow {
+  position: absolute;
+  pointer-events: none;
+  z-index: 3;
+}
+
+.playing-card__peel-shadow--up {
+  left: 0;
+  right: 0;
+  height: 28%;
+  transform: translateY(100%);
+  background: linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 0.44) 0%,
+    rgba(0, 0, 0, 0.16) 45%,
+    rgba(0, 0, 0, 0) 100%
+  );
+  border-radius: 0 0 var(--card-radius) var(--card-radius);
+}
+
+.playing-card__peel-shadow--left {
+  top: 0;
+  bottom: 0;
+  width: 30%;
+  transform: translateX(100%);
+  background: linear-gradient(
+    to right,
+    rgba(0, 0, 0, 0.44) 0%,
+    rgba(0, 0, 0, 0.16) 45%,
+    rgba(0, 0, 0, 0) 100%
+  );
+  border-radius: 0 var(--card-radius) var(--card-radius) 0;
+}
+
+/* Curled card-stock bend flap with bright specular crease highlight */
+.playing-card__peel-curl {
+  position: absolute;
+  pointer-events: none;
+  z-index: 4;
+  border-radius: calc(var(--card-radius) * 0.72);
+  box-shadow:
+    0 8px 18px rgba(0, 0, 0, 0.52),
+    0 2px 5px rgba(0, 0, 0, 0.36);
+}
+
+.playing-card__peel-curl--up {
+  left: -1.5%;
+  right: -1.5%;
+  transform-origin: center bottom;
+  transform: perspective(360px) rotateX(22deg) rotate(-1.2deg);
+  background: linear-gradient(
+    to top,
+    #3f0b12 0%,
+    #7f1c29 22%,
+    #b7414f 44%,
+    rgba(255, 245, 224, 0.94) 56%,
+    #e5d6b6 68%,
+    #c5b28e 86%,
+    #9f8a65 100%
+  );
+  border-top: 1px solid rgba(255, 248, 232, 0.85);
+  border-bottom: 1.5px solid rgba(223, 192, 123, 0.72);
+}
+
+.playing-card__peel-curl--left {
+  top: -1.5%;
+  bottom: -1.5%;
+  transform-origin: right center;
+  transform: perspective(360px) rotateY(-22deg) rotate(-1.2deg);
+  background: linear-gradient(
+    to left,
+    #3f0b12 0%,
+    #7f1c29 22%,
+    #b7414f 44%,
+    rgba(255, 245, 224, 0.94) 56%,
+    #e5d6b6 68%,
+    #c5b28e 86%,
+    #9f8a65 100%
+  );
+  border-left: 1px solid rgba(255, 248, 232, 0.85);
+  border-right: 1.5px solid rgba(223, 192, 123, 0.72);
+}
+
+/* Special hand (Natural 8/9, Pair, Same-Suit) golden light leaking from under the peel */
+.playing-card__peel-gold-leak {
+  position: absolute;
+  pointer-events: none;
+  z-index: 3;
+  filter: blur(4px);
+}
+
+.playing-card__peel-gold-leak--up {
+  left: -8%;
+  right: -8%;
+  height: 30%;
+  transform: translateY(50%);
+  background: radial-gradient(
+    ellipse 85% 65% at 50% 45%,
+    rgba(255, 224, 102, 0.92) 0%,
+    rgba(245, 180, 38, 0.56) 46%,
+    rgba(245, 158, 11, 0) 100%
+  );
+}
+
+.playing-card__peel-gold-leak--left {
+  top: -8%;
+  bottom: -8%;
+  width: 32%;
+  transform: translateX(50%);
+  background: radial-gradient(
+    ellipse 65% 85% at 45% 50%,
+    rgba(255, 224, 102, 0.92) 0%,
+    rgba(245, 180, 38, 0.56) 46%,
+    rgba(245, 158, 11, 0) 100%
+  );
+}
+
+/* Soft elastic spring-back transition when released before 60% */
+.playing-card--peel-spring .playing-card__peel-under,
+.playing-card--peel-spring .playing-card__peel-back,
+.playing-card--peel-spring .playing-card__peel-curl,
+.playing-card--peel-spring .playing-card__peel-shadow,
+.playing-card--peel-spring .playing-card__peel-gold-leak {
+  transition:
+    clip-path 310ms cubic-bezier(0.34, 1.42, 0.64, 1),
+    bottom 310ms cubic-bezier(0.34, 1.42, 0.64, 1),
+    right 310ms cubic-bezier(0.34, 1.42, 0.64, 1),
+    height 310ms cubic-bezier(0.34, 1.42, 0.64, 1),
+    width 310ms cubic-bezier(0.34, 1.42, 0.64, 1),
+    opacity 260ms ease-out;
+}
+
+/* On-card "Drag to peel / 慢慢捽開" hint with animated bottom-to-top arrow */
+.playing-card__peel-hint {
+  position: absolute;
+  left: 6%;
+  right: 6%;
+  bottom: 9%;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  padding: 4px 4px 5px;
+  border-radius: 8px;
+  background: rgba(12, 10, 8, 0.78);
+  border: 1px solid rgba(232, 201, 126, 0.72);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.52);
+  pointer-events: none;
+  text-align: center;
+}
+
+.peel-hint__arrow {
+  font-size: calc(var(--card-w) * 0.16);
+  line-height: 1;
+  color: #ffe393;
+  font-weight: 800;
+  animation: peelHintArrowBob 1.15s ease-in-out infinite;
+}
+
+.peel-hint__en {
+  font-size: clamp(0.5rem, calc(var(--card-w) * 0.105), 0.64rem);
+  font-weight: 800;
+  color: #fff6dc;
+  letter-spacing: 0.01em;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+.peel-hint__zh {
+  font-size: clamp(0.48rem, calc(var(--card-w) * 0.1), 0.6rem);
+  font-weight: 700;
+  color: #f4d27a;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+@keyframes peelHintArrowBob {
+  0%, 100% {
+    transform: translateY(2px);
+    opacity: 0.68;
+  }
+  50% {
+    transform: translateY(-3px);
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .peel-hint__arrow,
+  .playing-card--throwable {
+    animation: none !important;
+  }
+}

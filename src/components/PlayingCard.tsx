@@ -31,6 +31,16 @@ interface PlayingCardProps {
   throwHover?: boolean;
   /** Live upward drag offset in px during swipe-to-throw */
   dragOffsetY?: number;
+  /** Slow card peel ("捽牌") reveal progress from 0 to 1 */
+  peelProgress?: number;
+  /** Locked peel direction ('up' = bottom-to-top, 'left' = right-to-left) */
+  peelDirection?: 'up' | 'left';
+  /** True briefly while card springs back face-down after <60% release */
+  peelSpringBack?: boolean;
+  /** True for special hands (Natural 8/9, pair, same-suit) to leak golden glow under the peel */
+  peelGoldGlow?: boolean;
+  /** Show on-card "Drag to peel / 慢慢捽開" hint overlay with animated arrow */
+  showPeelHint?: boolean;
 }
 
 interface PipPosition {
@@ -537,11 +547,19 @@ export const PlayingCard: React.FC<PlayingCardProps> = ({
   heartbeat = false,
   throwHover = false,
   dragOffsetY = 0,
+  peelProgress = 0,
+  peelDirection = 'up',
+  peelSpringBack = false,
+  peelGoldGlow = false,
+  showPeelHint = false,
 }) => {
   const red = isRedSuit(card.suit);
   const isCourt = card.rank === 'J' || card.rank === 'Q' || card.rank === 'K';
   const isAce = card.rank === 'A';
   const isTen = card.rank === '10';
+
+  const clampedPeel = Math.max(0, Math.min(1, peelProgress));
+  const isActivelyPeeling = !card.faceUp && (clampedPeel > 0.005 || peelSpringBack);
 
   const handleClick = () => {
     if (interactive && onClick) {
@@ -565,9 +583,11 @@ export const PlayingCard: React.FC<PlayingCardProps> = ({
     goldenShine && card.faceUp ? 'playing-card--natural-shine' : '',
     slam !== 'none' ? `playing-card--slam-${slam}` : '',
     throwHover && !card.faceUp ? 'playing-card--throw-hover' : '',
-    throwable && !card.faceUp ? 'playing-card--throwable' : '',
+    isActivelyPeeling ? `playing-card--peeling playing-card--peel-${peelDirection}` : '',
+    peelSpringBack && !card.faceUp ? 'playing-card--peel-spring' : '',
+    throwable && !card.faceUp && !isActivelyPeeling ? 'playing-card--throwable' : '',
     heartbeat && !card.faceUp ? 'playing-card--heartbeat' : '',
-    slam === 'none' && !throwHover && animation !== 'none'
+    slam === 'none' && !throwHover && !isActivelyPeeling && animation !== 'none'
       ? `playing-card--anim-${animation}`
       : '',
     className,
@@ -580,10 +600,97 @@ export const PlayingCard: React.FC<PlayingCardProps> = ({
     ...(slam !== 'none' && slamDelayMs > 0
       ? ({ '--slam-delay': `${slamDelayMs}ms` } as React.CSSProperties)
       : {}),
-    ...(dragOffsetY !== 0 && !card.faceUp
+    ...(dragOffsetY !== 0 && !card.faceUp && !isActivelyPeeling
       ? { transform: `translate3d(0, ${dragOffsetY}px, 0) scale(1.06)` }
       : {}),
   };
+
+  const renderFrontArtwork = (includeShine: boolean) => (
+    <>
+      {includeShine && goldenShine && (
+        <span className="playing-card__shine" aria-hidden="true" />
+      )}
+      {/* Top-Left Jumbo Corner Index */}
+      <div className="card-corner card-corner--top">
+        <span
+          className={`card-corner__rank ${
+            isTen ? 'card-corner__rank--wide' : ''
+          }`}
+        >
+          {card.rank}
+        </span>
+        <SuitIcon suit={card.suit} className="card-corner__suit" />
+      </div>
+
+      {/* Center Artwork (Ace, Illustrated Court Card, or Numeric Pips) */}
+      <div
+        className={`card-center ${isCourt ? 'card-center--court' : ''}`}
+      >
+        {isAce && (
+          <div
+            className={`card-ace-center ${
+              card.suit === 'spades' ? 'card-ace-center--ornate' : ''
+            }`}
+          >
+            <SuitIcon suit={card.suit} className="card-ace-suit" />
+          </div>
+        )}
+
+        {isCourt && (
+          <CourtIllustration
+            rank={card.rank as 'J' | 'Q' | 'K'}
+            suit={card.suit}
+          />
+        )}
+
+        {!isAce && !isCourt && (
+          <div className="card-pips-grid">
+            {PIP_LAYOUTS[
+              card.rank as Exclude<Rank, 'A' | 'J' | 'Q' | 'K'>
+            ].map((pip, idx) => (
+              <span
+                key={idx}
+                className={`card-pip ${pip.inverted ? 'card-pip--inverted' : ''}`}
+                style={{ left: `${pip.x}%`, top: `${pip.y}%` }}
+              >
+                <SuitIcon suit={card.suit} className="card-pip__icon" />
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Bottom-Right Inverted Jumbo Corner Index */}
+      <div className="card-corner card-corner--bottom" aria-hidden="true">
+        <span
+          className={`card-corner__rank ${
+            isTen ? 'card-corner__rank--wide' : ''
+          }`}
+        >
+          {card.rank}
+        </span>
+        <SuitIcon suit={card.suit} className="card-corner__suit" />
+      </div>
+    </>
+  );
+
+  const renderCardBackInner = () => (
+    <div className="card-back__border">
+      <div className="card-back__pattern">
+        <div className="card-back__medallion">
+          <span>89</span>
+        </div>
+      </div>
+    </div>
+  );
+
+  const pct = clampedPeel * 100;
+  const invPct = (1 - clampedPeel) * 100;
+  const curlThicknessPct =
+    clampedPeel <= 0.005
+      ? 0
+      : Math.min(34, Math.max(8, clampedPeel * 44)) *
+        Math.min(1, (1 - clampedPeel) * 2.2 + 0.35);
 
   return (
     <div
@@ -595,6 +702,8 @@ export const PlayingCard: React.FC<PlayingCardProps> = ({
       tabIndex={interactive ? 0 : -1}
       aria-pressed={interactive ? selected : undefined}
       aria-label={card.faceUp ? getCardLabel(card) : 'Face-down card'}
+      data-peel-progress={isActivelyPeeling ? Math.round(pct) : undefined}
+      data-peel-direction={isActivelyPeeling ? peelDirection : undefined}
     >
       {slam !== 'none' && card.faceUp && (
         <span
@@ -604,90 +713,112 @@ export const PlayingCard: React.FC<PlayingCardProps> = ({
           aria-hidden="true"
         />
       )}
-      <div className="playing-card__inner">
-        {/* Card Front — only populated when faceUp so hidden cards never leak into DOM */}
-        <div className="playing-card__face playing-card__front">
-          {card.faceUp && (
-            <>
-              {goldenShine && (
-                <span className="playing-card__shine" aria-hidden="true" />
-              )}
-              {/* Top-Left Jumbo Corner Index */}
-              <div className="card-corner card-corner--top">
-                <span
-                  className={`card-corner__rank ${
-                    isTen ? 'card-corner__rank--wide' : ''
-                  }`}
-                >
-                  {card.rank}
-                </span>
-                <SuitIcon suit={card.suit} className="card-corner__suit" />
-              </div>
 
-              {/* Center Artwork (Ace, Illustrated Court Card, or Numeric Pips) */}
-              <div
-                className={`card-center ${isCourt ? 'card-center--court' : ''}`}
-              >
-                {isAce && (
-                  <div
-                    className={`card-ace-center ${
-                      card.suit === 'spades' ? 'card-ace-center--ornate' : ''
-                    }`}
-                  >
-                    <SuitIcon suit={card.suit} className="card-ace-suit" />
-                  </div>
-                )}
+      {isActivelyPeeling ? (
+        <div className="playing-card__peel-stage" data-testid="card-peel-stage">
+          {/* Revealed card face underneath, clipped strictly to peeled region */}
+          <div
+            className="playing-card__peel-under"
+            style={{
+              clipPath:
+                peelDirection === 'up'
+                  ? `inset(${invPct.toFixed(2)}% 0 0 0)`
+                  : `inset(0 0 0 ${invPct.toFixed(2)}%)`,
+            }}
+          >
+            {clampedPeel > 0.005 && renderFrontArtwork(false)}
+          </div>
 
-                {isCourt && (
-                  <CourtIllustration
-                    rank={card.rank as 'J' | 'Q' | 'K'}
-                    suit={card.suit}
-                  />
-                )}
+          {/* Unpeeled stationary card back */}
+          <div
+            className="playing-card__peel-back"
+            aria-hidden="true"
+            style={{
+              clipPath:
+                peelDirection === 'up'
+                  ? `inset(0 0 ${pct.toFixed(2)}% 0)`
+                  : `inset(0 ${pct.toFixed(2)}% 0 0)`,
+            }}
+          >
+            {renderCardBackInner()}
+          </div>
 
-                {!isAce && !isCourt && (
-                  <div className="card-pips-grid">
-                    {PIP_LAYOUTS[
-                      card.rank as Exclude<Rank, 'A' | 'J' | 'Q' | 'K'>
-                    ].map((pip, idx) => (
-                      <span
-                        key={idx}
-                        className={`card-pip ${pip.inverted ? 'card-pip--inverted' : ''}`}
-                        style={{ left: `${pip.x}%`, top: `${pip.y}%` }}
-                      >
-                        <SuitIcon suit={card.suit} className="card-pip__icon" />
-                      </span>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              {/* Bottom-Right Inverted Jumbo Corner Index */}
-              <div className="card-corner card-corner--bottom" aria-hidden="true">
-                <span
-                  className={`card-corner__rank ${
-                    isTen ? 'card-corner__rank--wide' : ''
-                  }`}
-                >
-                  {card.rank}
-                </span>
-                <SuitIcon suit={card.suit} className="card-corner__suit" />
-              </div>
-            </>
+          {/* Special hand (Natural 8/9, Pair, Same-Suit) golden light leak */}
+          {peelGoldGlow && clampedPeel > 0.05 && (
+            <div
+              className={`playing-card__peel-gold-leak playing-card__peel-gold-leak--${peelDirection}`}
+              data-testid="card-peel-gold-leak"
+              aria-hidden="true"
+              style={
+                peelDirection === 'up'
+                  ? {
+                      bottom: `${pct.toFixed(2)}%`,
+                      opacity: Math.min(0.95, clampedPeel * 1.45),
+                    }
+                  : {
+                      right: `${pct.toFixed(2)}%`,
+                      opacity: Math.min(0.95, clampedPeel * 1.45),
+                    }
+              }
+            />
           )}
-        </div>
 
-        {/* Card Back (Luxury Casino Filigree & 89 Crest) */}
-        <div className="playing-card__face playing-card__back" aria-hidden="true">
-          <div className="card-back__border">
-            <div className="card-back__pattern">
-              <div className="card-back__medallion">
-                <span>89</span>
+          {/* Soft cast shadow beneath the lifted card back */}
+          <div
+            className={`playing-card__peel-shadow playing-card__peel-shadow--${peelDirection}`}
+            aria-hidden="true"
+            style={
+              peelDirection === 'up'
+                ? {
+                    bottom: `${pct.toFixed(2)}%`,
+                    opacity: Math.min(1, clampedPeel * 2.2),
+                  }
+                : {
+                    right: `${pct.toFixed(2)}%`,
+                    opacity: Math.min(1, clampedPeel * 2.2),
+                  }
+            }
+          />
+
+          {/* Curled card-stock bend flap with specular highlight */}
+          <div
+            className={`playing-card__peel-curl playing-card__peel-curl--${peelDirection}`}
+            aria-hidden="true"
+            style={
+              peelDirection === 'up'
+                ? {
+                    bottom: `${pct.toFixed(2)}%`,
+                    height: `${curlThicknessPct.toFixed(2)}%`,
+                    opacity: clampedPeel > 0.005 ? 1 : 0,
+                  }
+                : {
+                    right: `${pct.toFixed(2)}%`,
+                    width: `${curlThicknessPct.toFixed(2)}%`,
+                    opacity: clampedPeel > 0.005 ? 1 : 0,
+                  }
+            }
+          />
+        </div>
+      ) : (
+        <div className="playing-card__inner">
+          {/* Card Front — only populated when faceUp so hidden cards never leak into DOM */}
+          <div className="playing-card__face playing-card__front">
+            {card.faceUp && renderFrontArtwork(true)}
+          </div>
+
+          {/* Card Back (Luxury Casino Filigree & 89 Crest) */}
+          <div className="playing-card__face playing-card__back" aria-hidden="true">
+            {renderCardBackInner()}
+            {showPeelHint && !card.faceUp && (
+              <div className="playing-card__peel-hint" data-testid="card-peel-hint">
+                <span className="peel-hint__arrow">↑</span>
+                <span className="peel-hint__en">Drag to peel</span>
+                <span className="peel-hint__zh">慢慢捽開</span>
               </div>
-            </div>
+            )}
           </div>
         </div>
-      </div>
+      )}
     </div>
   );
 };
