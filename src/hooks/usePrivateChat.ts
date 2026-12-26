@@ -227,16 +227,16 @@ export function usePrivateChat({
   }, []);
 
   const sendMessage = useCallback(
-    (toPlayerId: string, rawMessage: string) => {
+    (toPlayerId: string, rawMessage: string): boolean => {
       const target = participantsRef.current.find((p) => p.id === toPlayerId);
       if (!target) {
         scheduleErrorClear('Recipient not found.');
-        return;
+        return false;
       }
 
       if (myRoleRef.current === 'banker' || target.role === 'banker') {
         scheduleErrorClear('Banker cannot send or receive private messages.');
-        return;
+        return false;
       }
 
       const now = Date.now();
@@ -244,13 +244,13 @@ export function usePrivateChat({
       if (elapsed < PRIVATE_CHAT_RATE_LIMIT_MS) {
         scheduleErrorClear('Please wait 1 second between messages.');
         startRateLimitCooldown(PRIVATE_CHAT_RATE_LIMIT_MS - elapsed);
-        return;
+        return false;
       }
 
       const validation = validatePrivateChatMessage(rawMessage, phaseRef.current);
       if (!validation.ok) {
         scheduleErrorClear(validation.error);
-        return;
+        return false;
       }
 
       setErrorText(null);
@@ -291,7 +291,7 @@ export function usePrivateChat({
             }));
           }
         );
-        return;
+        return true;
       }
 
       // Solo vs AI mode: record outgoing message & schedule AI canned reaction
@@ -335,8 +335,34 @@ export function usePrivateChat({
         soundEngine.playChatNotification();
       }, delayMs);
       timersRef.current.push(replyTimer);
+      return true;
     },
     [mode, myPlayerId, scheduleErrorClear, startRateLimitCooldown]
+  );
+
+  const otherParticipants = useMemo(
+    () => participants.filter((p) => p.id !== myPlayerId),
+    [participants, myPlayerId]
+  );
+
+  const openDefaultChat = useCallback(() => {
+    const others = participantsRef.current.filter((p) => p.id !== myPlayerId);
+    if (others.length === 0) return;
+    // Prefer someone with unread messages, then first non-banker player, then first opponent
+    const preferred =
+      others.find((p) => p.role !== 'banker' && (unreadCounts[p.id] ?? 0) > 0) ??
+      others.find((p) => p.role !== 'banker') ??
+      others[0];
+    openChat(preferred.id);
+  }, [myPlayerId, unreadCounts, openChat]);
+
+  const totalUnreadCount = useMemo(
+    () =>
+      Object.entries(unreadCounts).reduce(
+        (sum, [id, count]) => (mutedPlayers[id] ? sum : sum + count),
+        0
+      ),
+    [unreadCounts, mutedPlayers]
   );
 
   const activeTarget = useMemo(
@@ -357,11 +383,14 @@ export function usePrivateChat({
   return {
     activeTarget,
     activeMessages,
+    otherParticipants,
     unreadCounts,
+    totalUnreadCount,
     mutedPlayers,
     rateLimited,
     errorText,
     openChat,
+    openDefaultChat,
     closeChat,
     toggleMute,
     sendMessage,

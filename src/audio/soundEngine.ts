@@ -200,36 +200,6 @@ class SoundEngine {
   }
 
   /**
-   * Bright cascading metallic coin clinks when borrowing money ("借錢").
-   */
-  public playCoinCascade(): void {
-    const ctx = this.ensureContext();
-    if (!ctx) return;
-
-    const now = ctx.currentTime;
-    const freqs = [1567.98, 2093.0, 2637.02, 3135.96, 2637.02];
-
-    freqs.forEach((freq, idx) => {
-      const start = now + idx * 0.055;
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(freq, start);
-      osc.frequency.exponentialRampToValueAtTime(freq * 1.03, start + 0.11);
-
-      gain.gain.setValueAtTime(0.001, start);
-      gain.gain.linearRampToValueAtTime(0.14, start + 0.01);
-      gain.gain.exponentialRampToValueAtTime(0.001, start + 0.16);
-
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(start);
-      osc.stop(start + 0.17);
-    });
-  }
-
-  /**
    * Rapid riffle-shuffle flutter played when starting or restarting a game.
    */
   public playShuffle(): void {

@@ -8,10 +8,6 @@ export const MAX_BET = 500;
 export const DEFAULT_BET = 25;
 export const STARTING_PLAYER_CASH = 2000;
 export const STARTING_BANKER_CASH = 2000;
-export const BORROW_MIN = 500;
-export const BORROW_STEP = 500;
-export const BORROW_MAX_DEBT = 5000;
-export const BANKRUPT_RESET_CASH = 1000;
 
 const SUITS = ['spades', 'hearts', 'diamonds', 'clubs'];
 const RANKS = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
@@ -208,15 +204,15 @@ export function serializeRoomForViewer(room, viewerId) {
     bankerRoundCount: room.bankerRoundCount ?? 1,
     betDeadline: room.betDeadline ?? null,
     bankerInstantOpened: Boolean(room.bankerInstantOpened),
-    loans: room.loans ?? [],
-    loanRequests: room.loanRequests ?? [],
     activePlayerId:
       room.activePlayerIndex !== null && room.players[room.activePlayerIndex]
         ? room.players[room.activePlayerIndex].id
         : null,
     statusMessage: room.statusMessage,
     players: room.players.map((p) => {
-      const canSeeCards = p.id === viewerId || p.revealed || room.phase === 'showdown';
+      const canSeeCards =
+        room.phase !== 'dealing' &&
+        (p.id === viewerId || p.revealed || room.phase === 'showdown');
       return {
         id: p.id,
         name: p.name,
@@ -232,8 +228,6 @@ export function serializeRoomForViewer(room, viewerId) {
         lastRoundDelta: p.lastRoundDelta,
         lastOutcome: p.lastOutcome,
         lastResultNote: p.lastResultNote,
-        debt: p.id === viewerId ? (p.debt ?? 0) : 0,
-        hasDebt: (p.debt ?? 0) > 0,
         hand: p.hand.map((card, idx) =>
           canSeeCards
             ? { ...card, faceUp: true }

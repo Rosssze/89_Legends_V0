@@ -2,8 +2,6 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type {
   CardData,
   GameConfig,
-  LoanRecord,
-  LoanRequest,
   ReactionEvent,
   ReactionKind,
   TableState,
@@ -41,15 +39,6 @@ import { RulesModal } from './RulesModal';
 import { ReactionBar, ReactionOverlay, ThrowMenu } from './ReactionOverlay';
 import { AudioControls } from './AudioControls';
 import { BankerRotationControl } from './BankerRotationControl';
-import { LoanModal } from './LoanModal';
-import {
-  BANKRUPT_RESET_CASH,
-  BORROW_MAX_DEBT,
-  BORROW_MIN,
-  BORROW_STEP,
-  BankruptGameOverModal,
-  BorrowRepayModal,
-} from './BorrowRepayModal';
 import { GameSummaryModal } from './GameSummaryModal';
 import { PrivateChatDrawer } from './PrivateChatDrawer';
 import { TableAtmosphere } from './TableAtmosphere';
@@ -126,19 +115,7 @@ export const GameTable: React.FC<GameTableProps> = ({
   );
   const [bankerRoundCount, setBankerRoundCount] = useState<number>(1);
   const [showRules, setShowRules] = useState(false);
-  const [loans, setLoans] = useState<LoanRecord[]>([]);
-  const [soloLoanRequests, setSoloLoanRequests] = useState<LoanRequest[]>([]);
-  const [showLoans, setShowLoans] = useState(false);
   const [showSummary, setShowSummary] = useState(false);
-  const [houseDebt, setHouseDebt] = useState(0);
-  const [biggestWin, setBiggestWin] = useState(0);
-  const [borrowModal, setBorrowModal] = useState<{
-    tab: 'borrow' | 'repay';
-    autoTriggered: boolean;
-  } | null>(null);
-  const [borrowPopup, setBorrowPopup] = useState<{ id: number; amount: number } | null>(null);
-  const [showBankruptGameOver, setShowBankruptGameOver] = useState(false);
-  const autoBorrowRoundRef = useRef<number>(0);
   const [reactions, setReactions] = useState<ReactionEvent[]>([]);
   const [tableImpactKind, setTableImpactKind] = useState<ReactionKind | null>(null);
   const [tableSlamKind, setTableSlamKind] = useState<'normal' | 'dramatic' | null>(null);
@@ -337,10 +314,8 @@ export const GameTable: React.FC<GameTableProps> = ({
   const currentHumanRole = table.players[0]?.role ?? config.humanRole;
   const isAnyModalOpen =
     showRules ||
-    showLoans ||
     showSummary ||
-    Boolean(borrowModal) ||
-    showBankruptGameOver ||
+    Boolean(privateChat.activeTarget) ||
     throwMenuOpen ||
     bankerPopoverOpen ||
     audioPopoverOpen;
@@ -422,39 +397,6 @@ export const GameTable: React.FC<GameTableProps> = ({
     return () => clearScheduledTimers();
   }, [dealSession, config.totalPlayers, clearScheduledTimers]);
 
-  /**
-   * Runs AI player & AI banker 3rd-card decisions step by step.
-   */
-  useEffect(() => {
-    if (table.phase !== 'player_turns' && table.phase !== 'banker_turn') {
-      return;
-    }
-    if (table.activePlayerIndex === null) return;
-
-    const activeSeat = table.players[table.activePlayerIndex];
-    if (!activeSeat || activeSeat.isHuman || activeSeat.turnDone) return;
-
-    const activeIndex = table.activePlayerIndex;
-    const delayMs = table.players.length <= 5 ? 600 : 400;
-
-    const aiTimer = window.setTimeout(() => {
-      const shouldDraw = shouldAiDrawThirdCard(
-        activeSeat.hand,
-        activeSeat.role === 'banker'
-      );
-
-      if (shouldDraw) {
-        soundEngine.playCardDeal();
-        setTable((prev) => performDrawThirdCard(prev, activeIndex));
-      } else {
-        soundEngine.playButtonClick();
-        setTable((prev) => performStand(prev, activeIndex));
-      }
-    }, delayMs);
-
-    return () => window.clearTimeout(aiTimer);
-  }, [table.phase, table.activePlayerIndex, table.players]);
-
   const triggerSlamShake = useCallback((kind: 'normal' | 'dramatic') => {
     setTableSlamKind(kind);
     const clearT = window.setTimeout(() => {
@@ -481,6 +423,50 @@ export const GameTable: React.FC<GameTableProps> = ({
   );
 
   /**
+   * Runs AI player & AI banker 3rd-card decisions step by step.
+   * Always waits until the human player has revealed their initial 2 cards
+   * (and finished slamming their 3rd card if they drew one).
+   */
+  useEffect(() => {
+    if (table.phase !== 'player_turns' && table.phase !== 'banker_turn') {
+      return;
+    }
+    if (table.activePlayerIndex === null) return;
+    if (!cardSlam.bothInitialRevealed) return;
+    if (humanHand.length === 3 && cardSlam.thirdCardPhase !== 'landed') return;
+
+    const activeSeat = table.players[table.activePlayerIndex];
+    if (!activeSeat || activeSeat.isHuman || activeSeat.turnDone) return;
+
+    const activeIndex = table.activePlayerIndex;
+    const delayMs = table.players.length <= 5 ? 600 : 400;
+
+    const aiTimer = window.setTimeout(() => {
+      const shouldDraw = shouldAiDrawThirdCard(
+        activeSeat.hand,
+        activeSeat.role === 'banker'
+      );
+
+      if (shouldDraw) {
+        soundEngine.playCardDeal();
+        setTable((prev) => performDrawThirdCard(prev, activeIndex));
+      } else {
+        soundEngine.playButtonClick();
+        setTable((prev) => performStand(prev, activeIndex));
+      }
+    }, delayMs);
+
+    return () => window.clearTimeout(aiTimer);
+  }, [
+    table.phase,
+    table.activePlayerIndex,
+    table.players,
+    cardSlam.bothInitialRevealed,
+    cardSlam.thirdCardPhase,
+    humanHand.length,
+  ]);
+
+  /**
    * Plays showdown audio once per completed round and triggers multi-level victory celebration
    * only after card flips, slams, and points have been revealed.
    */
@@ -505,42 +491,8 @@ export const GameTable: React.FC<GameTableProps> = ({
       } else {
         soundEngine.playShowdownCue(humanDelta >= 0);
       }
-
-      if (humanDelta > 0) {
-        const winT = window.setTimeout(() => {
-          setBiggestWin((prev) => Math.max(prev, humanDelta));
-        }, 0);
-        timersRef.current.push(winT);
-      }
     }
   }, [table.phase, table.roundNumber, table.players, reveal.showPayouts]);
-
-  /**
-   * Auto-popup Borrow panel (or friendly Game Over screen if debt is already at $5,000 cap)
-   * between rounds when the player's cash drops below the minimum bet.
-   */
-  const humanScoreNow = table.players[0]?.score ?? 0;
-  useEffect(() => {
-    if (
-      table.phase !== 'showdown' ||
-      !reveal.showNextRound ||
-      humanScoreNow >= MIN_BET ||
-      autoBorrowRoundRef.current === table.roundNumber
-    ) {
-      return;
-    }
-
-    autoBorrowRoundRef.current = table.roundNumber;
-    const t = window.setTimeout(() => {
-      if (houseDebt >= BORROW_MAX_DEBT) {
-        setBorrowModal(null);
-        setShowBankruptGameOver(true);
-      } else {
-        setBorrowModal({ tab: 'borrow', autoTriggered: true });
-      }
-    }, 120);
-    return () => window.clearTimeout(t);
-  }, [table.phase, table.roundNumber, reveal.showNextRound, humanScoreNow, houseDebt]);
 
   const handleSetBet = (amount: number) => {
     if (table.phase !== 'betting') return;
@@ -561,16 +513,6 @@ export const GameTable: React.FC<GameTableProps> = ({
     lastShowdownRoundRef.current = 0;
     setTable((prev) => beginDealingPhase(prev));
     setDealSession((prev) => prev + 1);
-  };
-
-  const handleTopUp = () => {
-    soundEngine.playChipClick();
-    setTable((prev) => ({
-      ...prev,
-      players: prev.players.map((p, idx) =>
-        idx === 0 ? { ...p, score: p.score + 1000 } : p
-      ),
-    }));
   };
 
   const triggerActionLock = () => {
@@ -647,206 +589,9 @@ export const GameTable: React.FC<GameTableProps> = ({
     setVictoryPayload(null);
     setBetSecondsLeft(15);
     setBankerRoundCount(1);
-    setLoans([]);
-    setHouseDebt(0);
-    setBiggestWin(0);
-    setBorrowModal(null);
-    setShowBankruptGameOver(false);
     privateChat.clearAllChats();
-    autoBorrowRoundRef.current = 0;
     setAiBetsReady(config.humanRole !== 'banker');
     setTable(createBettingState(createInitialPlayers(config), 1, true));
-  };
-
-  const handleConfirmHouseBorrow = (amount: number) => {
-    if (table.phase !== 'showdown') return;
-    const remainingCap = Math.max(0, BORROW_MAX_DEBT - houseDebt);
-    if (
-      amount < BORROW_MIN ||
-      amount > remainingCap ||
-      amount % BORROW_STEP !== 0
-    ) {
-      return;
-    }
-
-    soundEngine.playCoinCascade();
-    setHouseDebt((d) => d + amount);
-    setTable((prev) => ({
-      ...prev,
-      players: prev.players.map((p, idx) =>
-        idx === 0 ? { ...p, score: p.score + amount } : p
-      ),
-    }));
-    const popId = Date.now();
-    setBorrowPopup({ id: popId, amount });
-    const clearPop = window.setTimeout(() => {
-      setBorrowPopup((curr) => (curr?.id === popId ? null : curr));
-    }, 1400);
-    timersRef.current.push(clearPop);
-    setBorrowModal(null);
-  };
-
-  const handleConfirmHouseRepay = (amount: number, repayAll: boolean) => {
-    if (table.phase !== 'showdown') return;
-    const currentCash = table.players[0]?.score ?? 0;
-    const maxRepay = Math.max(0, Math.min(currentCash, houseDebt));
-    if (maxRepay <= 0) return;
-
-    const actualRepay = repayAll
-      ? maxRepay
-      : Math.min(maxRepay, Math.max(BORROW_STEP, Math.round(amount / BORROW_STEP) * BORROW_STEP));
-    if (actualRepay <= 0 || actualRepay > maxRepay) return;
-
-    soundEngine.playChipClick();
-    setHouseDebt((d) => Math.max(0, d - actualRepay));
-    setTable((prev) => ({
-      ...prev,
-      players: prev.players.map((p, idx) =>
-        idx === 0 ? { ...p, score: p.score - actualRepay } : p
-      ),
-    }));
-    setBorrowModal(null);
-  };
-
-  const handleBankruptStartAgain = () => {
-    soundEngine.playButtonClick();
-    clearScheduledTimers();
-    lastShowdownRoundRef.current = 0;
-    autoBorrowRoundRef.current = 0;
-    setDealSession(0);
-    setSelectedCardId(null);
-    setIsActionLock(false);
-    setVictoryPayload(null);
-    setBetSecondsLeft(15);
-    setBankerRoundCount(1);
-    setLoans([]);
-    setHouseDebt(0);
-    setBiggestWin(0);
-    setBorrowModal(null);
-    setShowBankruptGameOver(false);
-    setAiBetsReady(config.humanRole !== 'banker');
-    const freshPlayers = createInitialPlayers(config).map((p, idx) =>
-      idx === 0 ? { ...p, score: BANKRUPT_RESET_CASH } : p
-    );
-    setTable(createBettingState(freshPlayers, 1, false));
-  };
-
-  const handleBorrowMoney = (lenderId: string, amount: number) => {
-    if (table.phase !== 'betting' && table.phase !== 'showdown') return;
-    const borrower = table.players[0];
-    const lender = table.players.find((p) => p.id === lenderId && p.id !== borrower?.id);
-    if (!borrower || !lender || borrower.score >= 0) return;
-
-    const rounded = Math.round(amount / 5) * 5;
-    if (rounded < 5 || rounded > lender.score) return;
-
-    soundEngine.playButtonClick();
-
-    const reqId = `solo-lreq-${Date.now()}`;
-    setSoloLoanRequests((prev) => [
-      ...prev.filter((r) => !(r.borrowerId === borrower.id && r.lenderId === lender.id)),
-      {
-        id: reqId,
-        borrowerId: borrower.id,
-        borrowerName: borrower.name,
-        lenderId: lender.id,
-        lenderName: lender.name,
-        amount: rounded,
-        createdAt: Date.now(),
-      },
-    ]);
-
-    setTable((prev) => ({
-      ...prev,
-      statusMessage: `Asking ${lender.name} to lend ${formatMoney(rounded)}…`,
-    }));
-
-    const t = window.setTimeout(() => {
-      setSoloLoanRequests((prev) => prev.filter((r) => r.id !== reqId));
-
-      setTable((prev) => {
-        const currLender = prev.players.find((p) => p.id === lender.id);
-        const currBorrower = prev.players[0];
-        if (!currLender || !currBorrower || currBorrower.score >= 0 || currLender.score < rounded) {
-          return {
-            ...prev,
-            statusMessage: `${lender.name} declined the loan request.`,
-          };
-        }
-        return {
-          ...prev,
-          players: prev.players.map((p) => {
-            if (p.id === currBorrower.id) return { ...p, score: p.score + rounded };
-            if (p.id === currLender.id) return { ...p, score: p.score - rounded };
-            return p;
-          }),
-          statusMessage: `${lender.name} agreed to lend ${formatMoney(rounded)} to ${currBorrower.name}!`,
-        };
-      });
-
-      setLoans((prev) => {
-        const existing = prev.find(
-          (l) => l.borrowerId === borrower.id && l.lenderId === lender.id && l.remaining > 0
-        );
-        if (existing) {
-          return prev.map((l) =>
-            l.id === existing.id
-              ? {
-                  ...l,
-                  amount: l.amount + rounded,
-                  remaining: l.remaining + rounded,
-                }
-              : l
-          );
-        }
-        return [
-          ...prev,
-          {
-            id: `loan-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-            borrowerId: borrower.id,
-            borrowerName: borrower.name,
-            lenderId: lender.id,
-            lenderName: lender.name,
-            amount: rounded,
-            remaining: rounded,
-            createdAt: Date.now(),
-          },
-        ];
-      });
-    }, 550);
-    timersRef.current.push(t);
-  };
-
-  const handleRepayLoan = (loanId: string, amount?: number) => {
-    if (table.phase !== 'betting' && table.phase !== 'showdown') return;
-    const borrower = table.players[0];
-    const targetLoan = loans.find((l) => l.id === loanId && l.borrowerId === borrower?.id);
-    if (!borrower || !targetLoan) return;
-
-    const requested =
-      amount !== undefined ? Math.round(amount / 5) * 5 : targetLoan.remaining;
-    const repayAmount = Math.min(targetLoan.remaining, Math.max(5, requested));
-    if (repayAmount <= 0 || borrower.score < repayAmount) return;
-
-    soundEngine.playButtonClick();
-
-    setTable((prev) => ({
-      ...prev,
-      players: prev.players.map((p) => {
-        if (p.id === borrower.id) return { ...p, score: p.score - repayAmount };
-        if (p.id === targetLoan.lenderId) return { ...p, score: p.score + repayAmount };
-        return p;
-      }),
-      statusMessage: `${borrower.name} paid back ${formatMoney(repayAmount)} to ${targetLoan.lenderName}!`,
-    }));
-
-    setLoans((prev) =>
-      prev
-        .map((l) =>
-          l.id === loanId ? { ...l, remaining: l.remaining - repayAmount } : l
-        )
-        .filter((l) => l.remaining > 0)
-    );
   };
 
   const humanPlayer = table.players[0];
@@ -918,22 +663,18 @@ export const GameTable: React.FC<GameTableProps> = ({
           </button>
 
           <button
-            id="loans-btn"
+            id="open-chat-btn"
+            data-testid="open-chat-btn"
             type="button"
-            className="btn-table-control header-loans-btn"
-            onClick={() => {
-              soundEngine.playButtonClick();
-              setShowLoans(true);
-            }}
+            className="btn-table-control header-chat-btn"
+            onClick={privateChat.openDefaultChat}
+            title="Private Chat (私聊)"
           >
-            <span aria-hidden="true">💳</span>
-            <span>Loans</span>
-            {loans.some((l) => l.borrowerId === humanPlayer.id && l.remaining > 0) && (
-              <span className="header-loans-badge">
-                $
-                {loans
-                  .filter((l) => l.borrowerId === humanPlayer.id && l.remaining > 0)
-                  .reduce((sum, l) => sum + l.remaining, 0)}
+            <span aria-hidden="true">💬</span>
+            <span>私聊</span>
+            {privateChat.totalUnreadCount > 0 && (
+              <span className="header-chat-badge" data-testid="header-chat-unread">
+                {privateChat.totalUnreadCount > 99 ? '99+' : privateChat.totalUnreadCount}
               </span>
             )}
           </button>
@@ -1051,12 +792,17 @@ export const GameTable: React.FC<GameTableProps> = ({
                 const isSeatFlipped =
                   table.phase === 'showdown' &&
                   !cardSlam.isHoldingSettlement &&
+                  reveal.stage !== 'idle' &&
                   (reveal.stage !== 'flipping' || reveal.flippedSeatIds.has(seat.id));
                 return (
                   <OpponentSeat
                     key={seat.id}
                     player={seat}
-                    isActive={table.activePlayerIndex === actualIndex}
+                    isActive={
+                      cardSlam.bothInitialRevealed &&
+                      (humanHand.length < 3 || cardSlam.thirdCardPhase === 'landed') &&
+                      table.activePlayerIndex === actualIndex
+                    }
                     compact={isCompactOpponents}
                     onOpenThrowMenu={handleOpenThrowMenu}
                     onOpenChat={privateChat.openChat}
@@ -1069,7 +815,7 @@ export const GameTable: React.FC<GameTableProps> = ({
                     otherPlayerHasNatural9={otherHasNat9}
                     cardsFaceUpOverride={
                       table.phase === 'showdown'
-                        ? cardSlam.isHoldingSettlement
+                        ? cardSlam.isHoldingSettlement || reveal.stage === 'idle'
                           ? false
                           : reveal.stage === 'flipping'
                             ? reveal.flippedSeatIds.has(seat.id)
@@ -1131,12 +877,26 @@ export const GameTable: React.FC<GameTableProps> = ({
                     {formatMoney(totalTableAction)}
                   </span>
 
-                  <div className="table-status" role="status" aria-live="polite">
-                    {table.phase === 'showdown' && !reveal.showPayouts
-                      ? reveal.showPoints
-                        ? 'All hands revealed — counting points…'
-                        : 'Revealing hands…'
-                      : table.statusMessage}
+                  <div className="table-status" role="status" aria-live="polite" data-testid="table-status">
+                    {table.phase === 'dealing'
+                      ? table.statusMessage
+                      : table.phase !== 'betting' &&
+                          humanPlayer.hand.length >= 2 &&
+                          !cardSlam.bothInitialRevealed
+                        ? 'Your cards are dealt — tap or swipe up to reveal!'
+                        : humanPlayer.hand.length === 3 &&
+                            cardSlam.thirdCardPhase !== 'landed'
+                          ? cardSlam.thirdCardPhase === 'hovering' ||
+                              cardSlam.thirdCardPhase === 'slamming'
+                            ? 'Throwing your 3rd card…'
+                            : 'Swipe up or tap to throw your 3rd card!'
+                          : table.phase === 'showdown' && !reveal.showPayouts
+                            ? reveal.showPoints
+                              ? 'All hands revealed — counting points…'
+                              : reveal.stage === 'flipping'
+                                ? 'Revealing hands…'
+                                : 'Preparing reveal…'
+                            : table.statusMessage}
                   </div>
 
                   {/* Pre-Round Betting Panel ($5 – $500) */}
@@ -1234,31 +994,6 @@ export const GameTable: React.FC<GameTableProps> = ({
                               ? 'Deal Cards'
                               : 'Waiting for players to bet…'}
                         </button>
-
-                        {humanPlayer.score < 0 && (
-                          <button
-                            id="borrow-money-btn"
-                            type="button"
-                            className="btn-action borrow-money-btn"
-                            onClick={() => {
-                              soundEngine.playButtonClick();
-                              setShowLoans(true);
-                            }}
-                          >
-                            💳 Borrow Money
-                          </button>
-                        )}
-
-                        {humanPlayer.score < MIN_BET && (
-                          <button
-                            id="topup-btn"
-                            type="button"
-                            className="btn-secondary btn-action"
-                            onClick={handleTopUp}
-                          >
-                            Top Up +$1,000
-                          </button>
-                        )}
                       </div>
                     </div>
                   )}
@@ -1313,68 +1048,18 @@ export const GameTable: React.FC<GameTableProps> = ({
                           />
                         )}
 
-                      {reveal.showNextRound && humanPlayer.score < 0 && (
+                      {reveal.showNextRound && (
                         <button
-                          id="borrow-money-showdown-btn"
+                          id="next-round-btn"
                           type="button"
-                          className="btn-action borrow-money-btn"
+                          className="btn-gold btn-action"
                           onClick={() => {
-                            soundEngine.playButtonClick();
-                            setShowLoans(true);
+                            setVictoryPayload(null);
+                            handleNextRound();
                           }}
                         >
-                          💳 Borrow Money
+                          Next Round →
                         </button>
-                      )}
-
-                      {reveal.showNextRound && (
-                        <>
-                          <button
-                            id="house-borrow-btn"
-                            data-testid="house-borrow-btn"
-                            type="button"
-                            className="btn-action borrow-money-btn"
-                            disabled={houseDebt >= BORROW_MAX_DEBT}
-                            title={
-                              houseDebt >= BORROW_MAX_DEBT
-                                ? 'Debt cap ($5,000) reached'
-                                : 'Borrow chips ($500–$5,000)'
-                            }
-                            onClick={() => {
-                              soundEngine.playButtonClick();
-                              setBorrowModal({ tab: 'borrow', autoTriggered: false });
-                            }}
-                          >
-                            💰 Borrow · 借錢
-                          </button>
-
-                          {houseDebt > 0 && (
-                            <button
-                              id="house-repay-btn"
-                              data-testid="house-repay-btn"
-                              type="button"
-                              className="btn-action repay-action-btn"
-                              onClick={() => {
-                                soundEngine.playButtonClick();
-                                setBorrowModal({ tab: 'repay', autoTriggered: false });
-                              }}
-                            >
-                              💸 Repay · 還錢
-                            </button>
-                          )}
-
-                          <button
-                            id="next-round-btn"
-                            type="button"
-                            className="btn-gold btn-action"
-                            onClick={() => {
-                              setVictoryPayload(null);
-                              handleNextRound();
-                            }}
-                          >
-                            Next Round →
-                          </button>
-                        </>
                       )}
                     </div>
                   )}
@@ -1425,7 +1110,12 @@ export const GameTable: React.FC<GameTableProps> = ({
                       index === 2 && cardSlam.thirdCardPhase === 'hovering';
                     const isThrowable = isInitialPending || isThirdPending;
                     const effectiveFaceUp =
-                      isThrowable || isThirdHovering ? false : card.faceUp;
+                      table.phase === 'betting' || table.phase === 'dealing'
+                        ? false
+                        : index < 2
+                          ? cardSlam.revealedInitial[index]
+                          : cardSlam.thirdCardPhase === 'slamming' ||
+                            cardSlam.thirdCardPhase === 'landed';
                     const cardSlamStyle: 'none' | 'normal' | 'dramatic' =
                       index < 2 && cardSlam.revealedInitial[index]
                         ? cardSlam.initialSlamStyles[index]
@@ -1447,7 +1137,10 @@ export const GameTable: React.FC<GameTableProps> = ({
                           interactive={effectiveFaceUp}
                           selected={selectedCardId === card.id}
                           goldenShine={Boolean(
-                            humanPlayer.revealed && humanHandEval?.isNatural89
+                            effectiveFaceUp &&
+                              cardSlam.bothInitialRevealed &&
+                              humanPlayer.revealed &&
+                              humanHandEval?.isNatural89
                           )}
                           slam={cardSlamStyle}
                           throwable={isThrowable}
@@ -1482,15 +1175,16 @@ export const GameTable: React.FC<GameTableProps> = ({
 
               <PlayerBadge
                 player={humanPlayer}
-                isActive={isHumanTurn || table.phase === 'betting'}
+                isActive={
+                  (isHumanTurn && cardSlam.bothInitialRevealed) ||
+                  table.phase === 'betting'
+                }
                 handEval={humanHandEval}
                 onOpenThrowMenu={() => handleOpenThrowMenu()}
                 throwCooldownSec={throwCooldownSec}
                 impactReaction={impactedTargets[humanPlayer.id] ?? null}
                 winStreak={winStreaks[humanPlayer.id] ?? 0}
                 roundNumber={table.roundNumber}
-                debt={houseDebt}
-                borrowPopup={borrowPopup}
                 showPoints={
                   reveal.showPoints &&
                   cardSlam.bothInitialRevealed &&
@@ -1538,48 +1232,11 @@ export const GameTable: React.FC<GameTableProps> = ({
 
       {showRules && <RulesModal onClose={() => setShowRules(false)} />}
 
-      {showLoans && (
-        <LoanModal
-          myId={humanPlayer.id}
-          myName={humanPlayer.name}
-          myScore={humanPlayer.score}
-          players={table.players}
-          loans={loans}
-          loanRequests={soloLoanRequests}
-          canTransact={table.phase === 'betting' || table.phase === 'showdown'}
-          onBorrow={handleBorrowMoney}
-          onRepay={handleRepayLoan}
-          onClose={() => setShowLoans(false)}
-        />
-      )}
-
-      {borrowModal && table.phase === 'showdown' && (
-        <BorrowRepayModal
-          initialTab={borrowModal.tab}
-          cash={humanPlayer.score}
-          debt={houseDebt}
-          autoTriggered={borrowModal.autoTriggered}
-          onConfirmBorrow={handleConfirmHouseBorrow}
-          onConfirmRepay={handleConfirmHouseRepay}
-          onClose={() => setBorrowModal(null)}
-        />
-      )}
-
-      {showBankruptGameOver && (
-        <BankruptGameOverModal
-          roundsPlayed={table.roundNumber}
-          biggestWin={biggestWin}
-          debt={houseDebt}
-          onStartAgain={handleBankruptStartAgain}
-        />
-      )}
-
       {showSummary && (
         <GameSummaryModal
           players={table.players}
           myId={humanPlayer.id}
           roundNumber={table.roundNumber}
-          loans={loans}
           onStay={() => {
             soundEngine.playButtonClick();
             setShowSummary(false);
@@ -1596,6 +1253,9 @@ export const GameTable: React.FC<GameTableProps> = ({
       <PrivateChatDrawer
         isOpen={Boolean(privateChat.activeTarget)}
         target={privateChat.activeTarget}
+        participants={privateChat.otherParticipants}
+        unreadCounts={privateChat.unreadCounts}
+        mutedPlayers={privateChat.mutedPlayers}
         myPlayerId={humanPlayer.id}
         myRole={humanPlayer.role}
         phase={table.phase}
@@ -1607,6 +1267,7 @@ export const GameTable: React.FC<GameTableProps> = ({
         }
         rateLimited={privateChat.rateLimited}
         errorText={privateChat.errorText}
+        onSelectTarget={privateChat.openChat}
         onToggleMute={privateChat.toggleMute}
         onSend={privateChat.sendMessage}
         onClose={privateChat.closeChat}

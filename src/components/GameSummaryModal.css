@@ -128,8 +128,7 @@
   color: #cbd5e1;
 }
 
-.summary-standings h3,
-.summary-loans h3 {
+.summary-standings h3 {
   margin: 0 0 8px;
   font-size: 0.84rem;
   text-transform: uppercase;
@@ -137,8 +136,7 @@
   color: #cbd5e1;
 }
 
-.summary-list,
-.summary-loans-list {
+.summary-list {
   list-style: none;
   margin: 0;
   padding: 0;
@@ -242,17 +240,6 @@
 
 .summary-final-cash.neg {
   color: #f87171;
-}
-
-.summary-loan-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 8px 12px;
-  border-radius: 10px;
-  background: rgba(239, 68, 68, 0.12);
-  border: 1px solid rgba(248, 113, 113, 0.3);
-  font-size: 0.84rem;
 }
 
 .summary-modal-actions {

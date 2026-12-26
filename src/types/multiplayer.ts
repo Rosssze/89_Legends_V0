@@ -1,4 +1,4 @@
-import type { CardData, LoanRecord, LoanRequest, MatchupOutcome, PlayerRole } from './game';
+import type { CardData, MatchupOutcome, PlayerRole } from './game';
 
 export type MultiplayerPhase =
   | 'lobby'
@@ -23,8 +23,6 @@ export interface MultiplayerPlayer {
   lastRoundDelta: number | null;
   lastOutcome: MatchupOutcome | null;
   lastResultNote: string | null;
-  debt?: number;
-  hasDebt?: boolean;
   hand: CardData[];
 }
 
@@ -43,6 +41,4 @@ export interface MultiplayerRoomState {
   statusMessage: string;
   bankerInstantOpened: boolean;
   players: MultiplayerPlayer[];
-  loans: LoanRecord[];
-  loanRequests?: LoanRequest[];
 }

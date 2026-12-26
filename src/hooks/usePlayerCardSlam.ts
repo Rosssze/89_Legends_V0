@@ -33,9 +33,12 @@ export interface PlayerCardSlamState {
 /**
  * Manages the interactive "甩牌" (Card Slam) reveal flow:
  * - Initial 2 cards: dealt face-down; player taps or swipes up on each card one at a time,
- *   or auto-reveals one after another after 4 seconds.
+ *   or auto-reveals any unrevealed cards one after another after 4 seconds.
  * - 3rd card draw: dealt face-down; player swipes/flicks/taps to throw (or 4s auto-throw),
  *   rising & hovering face-down for ~420ms before slamming down (~900ms total).
+ *
+ * Timers are stored in dedicated refs so phase transitions (e.g. player_turns -> banker_turn
+ * -> showdown) NEVER cancel an in-flight 4-second auto-reveal or auto-throw timer.
  */
 export function usePlayerCardSlam(
   phase: GamePhase | 'lobby',
@@ -53,12 +56,16 @@ export function usePlayerCardSlam(
   const [dragOffsetY, setDragOffsetY] = useState(0);
 
   const onSlamImpactRef = useRef(onSlamImpact);
-  useEffect(() => {
-    onSlamImpactRef.current = onSlamImpact;
-  }, [onSlamImpact]);
+  const revealedInitialRef = useRef<[boolean, boolean]>([false, false]);
+  const thirdCardPhaseRef = useRef<ThirdCardPhase>('idle');
+  const isSpecialHandRef = useRef<boolean>(false);
 
   const startedInitialRoundRef = useRef<number>(0);
   const startedThirdRoundRef = useRef<number>(0);
+  const autoInitialTimerRef = useRef<number | null>(null);
+  const autoThirdTimerRef = useRef<number | null>(null);
+  const timersRef = useRef<number[]>([]);
+
   const dragRef = useRef<{
     active: boolean;
     cardIndex: number;
@@ -70,14 +77,6 @@ export function usePlayerCardSlam(
     startY: 0,
     startTime: 0,
   });
-  const timersRef = useRef<number[]>([]);
-
-  const clearTimers = useCallback(() => {
-    timersRef.current.forEach((id) => window.clearTimeout(id));
-    timersRef.current = [];
-  }, []);
-
-  useEffect(() => () => clearTimers(), [clearTimers]);
 
   const isSpecialHand =
     hand.length >= 2 &&
@@ -86,23 +85,70 @@ export function usePlayerCardSlam(
       return ev.isNatural89 || ev.isTwoFaceCards || ev.multiplier > 1;
     })();
 
+  useEffect(() => {
+    onSlamImpactRef.current = onSlamImpact;
+  }, [onSlamImpact]);
+
+  useEffect(() => {
+    isSpecialHandRef.current = isSpecialHand;
+  }, [isSpecialHand]);
+
+  useEffect(() => {
+    revealedInitialRef.current = revealedInitial;
+  }, [revealedInitial]);
+
+  useEffect(() => {
+    thirdCardPhaseRef.current = thirdCardPhase;
+  }, [thirdCardPhase]);
+
+  const clearAutoInitialTimer = useCallback(() => {
+    if (autoInitialTimerRef.current !== null) {
+      window.clearTimeout(autoInitialTimerRef.current);
+      autoInitialTimerRef.current = null;
+    }
+  }, []);
+
+  const clearAutoThirdTimer = useCallback(() => {
+    if (autoThirdTimerRef.current !== null) {
+      window.clearTimeout(autoThirdTimerRef.current);
+      autoThirdTimerRef.current = null;
+    }
+  }, []);
+
+  const clearAllTimers = useCallback(() => {
+    clearAutoInitialTimer();
+    clearAutoThirdTimer();
+    timersRef.current.forEach((id) => window.clearTimeout(id));
+    timersRef.current = [];
+  }, [clearAutoInitialTimer, clearAutoThirdTimer]);
+
+  useEffect(() => () => clearAllTimers(), [clearAllTimers]);
+
   const revealSingleInitialCard = useCallback(
     (cardIndex: 0 | 1, fastFlick = false) => {
-      const style: 'normal' | 'dramatic' =
-        fastFlick || isSpecialHand ? 'dramatic' : 'normal';
+      if (revealedInitialRef.current[cardIndex]) return;
 
-      setRevealedInitial((prev) => {
-        if (prev[cardIndex]) return prev;
-        const next: [boolean, boolean] = [...prev] as [boolean, boolean];
-        next[cardIndex] = true;
-        return next;
-      });
+      const style: 'normal' | 'dramatic' =
+        fastFlick || isSpecialHandRef.current ? 'dramatic' : 'normal';
+
+      const nextRevealed: [boolean, boolean] = [
+        revealedInitialRef.current[0],
+        revealedInitialRef.current[1],
+      ];
+      nextRevealed[cardIndex] = true;
+      revealedInitialRef.current = nextRevealed;
+      setRevealedInitial(nextRevealed);
+
+      if (nextRevealed[0] && nextRevealed[1]) {
+        clearAutoInitialTimer();
+      }
 
       setInitialSlamStyles((prev) => {
         if (prev[cardIndex] !== 'none') return prev;
         const next: ['none' | 'normal' | 'dramatic', 'none' | 'normal' | 'dramatic'] = [
-          ...prev,
-        ] as ['none' | 'normal' | 'dramatic', 'none' | 'normal' | 'dramatic'];
+          prev[0],
+          prev[1],
+        ];
         next[cardIndex] = style;
         return next;
       });
@@ -113,104 +159,133 @@ export function usePlayerCardSlam(
       }, 175);
       timersRef.current.push(landT);
     },
-    [isSpecialHand],
+    [clearAutoInitialTimer],
   );
 
   const triggerThirdCardThrow = useCallback(
     (fastFlick = false) => {
-      setThirdCardPhase((curr) => {
-        if (curr !== 'pending') return curr;
-        const style: 'normal' | 'dramatic' =
-          fastFlick || isSpecialHand ? 'dramatic' : 'normal';
-        setThirdSlamStyle(style);
-        setActiveDragIndex(null);
-        setDragOffsetY(0);
+      const curr = thirdCardPhaseRef.current;
+      if (curr !== 'pending' && curr !== 'idle') return;
 
-        // Phase A (0..420ms): Card rises & hovers face-down (no peeking!)
-        // Phase B (420..880ms): Card flips face-up and slams down into slot
-        const slamStartT = window.setTimeout(() => {
-          setThirdCardPhase('slamming');
-        }, 420);
+      clearAutoThirdTimer();
+      thirdCardPhaseRef.current = 'hovering';
+      setThirdCardPhase('hovering');
 
-        const landT = window.setTimeout(() => {
-          soundEngine.playCardSlam(style === 'dramatic');
-          onSlamImpactRef.current?.(style);
-        }, 420 + 180);
+      const style: 'normal' | 'dramatic' =
+        fastFlick || isSpecialHandRef.current ? 'dramatic' : 'normal';
+      setThirdSlamStyle(style);
+      setActiveDragIndex(null);
+      setDragOffsetY(0);
 
-        const doneT = window.setTimeout(() => {
-          setThirdCardPhase('landed');
-        }, 880);
+      // Phase A (0..420ms): Card rises & hovers face-down (no peeking!)
+      // Phase B (420..880ms): Card flips face-up and slams down into slot
+      const slamStartT = window.setTimeout(() => {
+        thirdCardPhaseRef.current = 'slamming';
+        setThirdCardPhase('slamming');
+      }, 420);
 
-        timersRef.current.push(slamStartT, landT, doneT);
-        return 'hovering';
-      });
+      const landT = window.setTimeout(() => {
+        soundEngine.playCardSlam(style === 'dramatic');
+        onSlamImpactRef.current?.(style);
+      }, 420 + 180);
+
+      const doneT = window.setTimeout(() => {
+        thirdCardPhaseRef.current = 'landed';
+        setThirdCardPhase('landed');
+      }, 880);
+
+      timersRef.current.push(slamStartT, landT, doneT);
     },
-    [isSpecialHand],
+    [clearAutoThirdTimer],
   );
 
-  // Reset per round when returning to betting/lobby
+  // Reset per round when returning to betting/lobby or when hand is emptied
+  const isResetPhase = phase === 'betting' || phase === 'lobby' || hand.length === 0;
   useEffect(() => {
-    if (phase === 'betting' || phase === 'lobby' || hand.length === 0) {
-      startedInitialRoundRef.current = 0;
-      startedThirdRoundRef.current = 0;
-      clearTimers();
-      const t = window.setTimeout(() => {
-        setRevealedInitial([false, false]);
-        setInitialSlamStyles(['none', 'none']);
-        setThirdCardPhase('idle');
-        setThirdSlamStyle('none');
-        setActiveDragIndex(null);
-        setDragOffsetY(0);
-      }, 0);
-      return () => window.clearTimeout(t);
-    }
-  }, [phase, hand.length, clearTimers]);
+    if (!isResetPhase) return;
 
-  // Initial 2 cards: wait up to 4 seconds, then auto-reveal one after another
+    startedInitialRoundRef.current = 0;
+    startedThirdRoundRef.current = 0;
+    revealedInitialRef.current = [false, false];
+    thirdCardPhaseRef.current = 'idle';
+    clearAllTimers();
+
+    const t = window.setTimeout(() => {
+      setRevealedInitial([false, false]);
+      setInitialSlamStyles(['none', 'none']);
+      setThirdCardPhase('idle');
+      setThirdSlamStyle('none');
+      setActiveDragIndex(null);
+      setDragOffsetY(0);
+    }, 0);
+    return () => window.clearTimeout(t);
+  }, [isResetPhase, clearAllTimers]);
+
+  // Initial 2 cards: wait up to 4 seconds after dealing finishes, then auto-reveal one after another
+  // Note: depends on boolean `initialCardsReady` (not raw `phase`), so transitions from
+  // player_turns -> banker_turn -> showdown never cancel the 4s timer.
+  const initialCardsReady =
+    hand.length >= 2 &&
+    phase !== 'betting' &&
+    phase !== 'dealing' &&
+    phase !== 'lobby';
+
   useEffect(() => {
-    if (
-      hand.length === 2 &&
-      phase !== 'betting' &&
-      phase !== 'dealing' &&
-      phase !== 'lobby' &&
-      startedInitialRoundRef.current !== roundNumber
-    ) {
-      startedInitialRoundRef.current = roundNumber;
-      const autoTimer = window.setTimeout(() => {
+    if (!initialCardsReady) return;
+    if (startedInitialRoundRef.current === roundNumber) return;
+
+    startedInitialRoundRef.current = roundNumber;
+    clearAutoInitialTimer();
+
+    autoInitialTimerRef.current = window.setTimeout(() => {
+      autoInitialTimerRef.current = null;
+      const [firstRevealed, secondRevealed] = revealedInitialRef.current;
+
+      if (!firstRevealed && !secondRevealed) {
         revealSingleInitialCard(0, false);
         const secondT = window.setTimeout(() => {
           revealSingleInitialCard(1, false);
-        }, 240);
+        }, 260);
         timersRef.current.push(secondT);
-      }, 4000);
-      timersRef.current.push(autoTimer);
-      return () => window.clearTimeout(autoTimer);
-    }
-  }, [hand.length, phase, roundNumber, revealSingleInitialCard]);
+      } else if (!firstRevealed) {
+        revealSingleInitialCard(0, false);
+      } else if (!secondRevealed) {
+        revealSingleInitialCard(1, false);
+      }
+    }, 4000);
+  }, [initialCardsReady, roundNumber, clearAutoInitialTimer, revealSingleInitialCard]);
 
   // 3rd card draw: hold face-down for swipe/tap or auto-throw after 4 seconds
+  // Depends on boolean `thirdCardReady` (not raw `phase`), so immediate phase transition to
+  // banker_turn/showdown after drawing never cancels the 4s auto-throw timer.
+  const thirdCardReady =
+    hand.length === 3 &&
+    phase !== 'betting' &&
+    phase !== 'dealing' &&
+    phase !== 'lobby';
+
   useEffect(() => {
-    if (
-      hand.length === 3 &&
-      phase !== 'betting' &&
-      phase !== 'lobby' &&
-      startedThirdRoundRef.current !== roundNumber
-    ) {
-      startedThirdRoundRef.current = roundNumber;
-      const showT = window.setTimeout(() => {
-        setRevealedInitial([true, true]);
-        setThirdCardPhase('pending');
-      }, 0);
-      const autoThrowT = window.setTimeout(() => {
-        triggerThirdCardThrow(false);
-      }, 4000);
-      timersRef.current.push(showT, autoThrowT);
-      return () => {
-        window.clearTimeout(showT);
-        window.clearTimeout(autoThrowT);
-      };
-    }
-  }, [hand.length, phase, roundNumber, triggerThirdCardThrow]);
+    if (!thirdCardReady) return;
+    if (startedThirdRoundRef.current === roundNumber) return;
+
+    startedThirdRoundRef.current = roundNumber;
+    clearAutoInitialTimer();
+    clearAutoThirdTimer();
+
+    revealedInitialRef.current = [true, true];
+    thirdCardPhaseRef.current = 'pending';
+
+    const showT = window.setTimeout(() => {
+      setRevealedInitial([true, true]);
+      setThirdCardPhase((curr) => (curr === 'idle' ? 'pending' : curr));
+    }, 0);
+    timersRef.current.push(showT);
+
+    autoThirdTimerRef.current = window.setTimeout(() => {
+      autoThirdTimerRef.current = null;
+      triggerThirdCardThrow(false);
+    }, 4000);
+  }, [thirdCardReady, roundNumber, clearAutoInitialTimer, clearAutoThirdTimer, triggerThirdCardThrow]);
 
   const getCardPointerHandlers = useCallback(
     (cardIndex: number) => ({
@@ -275,9 +350,7 @@ export function usePlayerCardSlam(
 
   const isHoldingSettlement =
     (hand.length >= 2 && !bothInitialRevealed) ||
-    thirdCardPhase === 'pending' ||
-    thirdCardPhase === 'hovering' ||
-    thirdCardPhase === 'slamming';
+    (hand.length === 3 && thirdCardPhase !== 'landed');
 
   return {
     revealedInitial,

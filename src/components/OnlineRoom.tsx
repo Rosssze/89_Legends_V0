@@ -32,12 +32,6 @@ import { RulesModal } from './RulesModal';
 import { ReactionBar, ReactionOverlay, ThrowMenu } from './ReactionOverlay';
 import { AudioControls } from './AudioControls';
 import { BankerRotationControl } from './BankerRotationControl';
-import { LoanModal } from './LoanModal';
-import {
-  BORROW_MAX_DEBT,
-  BankruptGameOverModal,
-  BorrowRepayModal,
-} from './BorrowRepayModal';
 import { GameSummaryModal } from './GameSummaryModal';
 import { PrivateChatDrawer } from './PrivateChatDrawer';
 import { TableAtmosphere } from './TableAtmosphere';
@@ -104,8 +98,6 @@ function toSeatPlayer(mp: MultiplayerPlayer, isMe: boolean): Player {
     lastRoundDelta: mp.lastRoundDelta,
     lastOutcome: mp.lastOutcome,
     lastResultNote: mp.lastResultNote,
-    debt: mp.debt ?? 0,
-    hasDebt: Boolean(mp.hasDebt),
   };
 }
 
@@ -120,16 +112,7 @@ export const OnlineRoom: React.FC<OnlineRoomProps> = ({
 }) => {
   const [room, setRoom] = useState<MultiplayerRoomState>(initialRoom);
   const [showRules, setShowRules] = useState(false);
-  const [showLoans, setShowLoans] = useState(false);
   const [showSummary, setShowSummary] = useState(false);
-  const [biggestWin, setBiggestWin] = useState(0);
-  const [borrowModal, setBorrowModal] = useState<{
-    tab: 'borrow' | 'repay';
-    autoTriggered: boolean;
-  } | null>(null);
-  const [borrowPopup, setBorrowPopup] = useState<{ id: number; amount: number } | null>(null);
-  const [showBankruptGameOver, setShowBankruptGameOver] = useState(false);
-  const autoBorrowRoundRef = useRef<number>(0);
   const [copied, setCopied] = useState(false);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [reactions, setReactions] = useState<ReactionEvent[]>([]);
@@ -206,9 +189,6 @@ export const OnlineRoom: React.FC<OnlineRoomProps> = ({
     () => room.players.find((p) => p.id === mySocketId) ?? null,
     [room.players, mySocketId],
   );
-  const myHouseDebt = myPlayerRecord?.debt ?? 0;
-  const myCashNow = myPlayerRecord?.score ?? 0;
-  const myLastDelta = myPlayerRecord?.lastRoundDelta ?? 0;
 
   const chatParticipants = useMemo(
     () =>
@@ -228,37 +208,6 @@ export const OnlineRoom: React.FC<OnlineRoomProps> = ({
     phase: room.phase,
     participants: chatParticipants,
   });
-
-  useEffect(() => {
-    if (room.phase === 'showdown' && reveal.showPayouts && myLastDelta > 0) {
-      const t = window.setTimeout(() => {
-        setBiggestWin((prev) => Math.max(prev, myLastDelta));
-      }, 0);
-      return () => window.clearTimeout(t);
-    }
-  }, [room.phase, reveal.showPayouts, myLastDelta]);
-
-  useEffect(() => {
-    if (
-      room.phase !== 'showdown' ||
-      !reveal.showNextRound ||
-      myCashNow >= MIN_BET ||
-      autoBorrowRoundRef.current === room.roundNumber
-    ) {
-      return;
-    }
-
-    autoBorrowRoundRef.current = room.roundNumber;
-    const t = window.setTimeout(() => {
-      if (myHouseDebt >= BORROW_MAX_DEBT) {
-        setBorrowModal(null);
-        setShowBankruptGameOver(true);
-      } else {
-        setBorrowModal({ tab: 'borrow', autoTriggered: true });
-      }
-    }, 120);
-    return () => window.clearTimeout(t);
-  }, [room.phase, room.roundNumber, reveal.showNextRound, myCashNow, myHouseDebt]);
 
   const natural9PlayerIds = useMemo(() => {
     const ids = new Set<string>();
@@ -542,6 +491,7 @@ export const OnlineRoom: React.FC<OnlineRoomProps> = ({
 
   const canIDraw =
     isMyTurn &&
+    cardSlam.bothInitialRevealed &&
     room.deckCount > 0 &&
     !(myHandEval?.mustRevealImmediately ?? false);
 
@@ -584,6 +534,24 @@ export const OnlineRoom: React.FC<OnlineRoomProps> = ({
             >
               <span>Rules</span>
             </button>
+            {privateChat.otherParticipants.length > 0 && (
+              <button
+                id="open-chat-btn"
+                data-testid="open-chat-btn"
+                type="button"
+                className="btn-table-control header-chat-btn"
+                onClick={privateChat.openDefaultChat}
+                title="Private Chat (私聊)"
+              >
+                <span aria-hidden="true">💬</span>
+                <span className="btn-label">私聊</span>
+                {privateChat.totalUnreadCount > 0 && (
+                  <span className="header-chat-badge" data-testid="header-chat-unread">
+                    {privateChat.totalUnreadCount > 99 ? '99+' : privateChat.totalUnreadCount}
+                  </span>
+                )}
+              </button>
+            )}
             <BankerRotationControl
               rotateBanker={room.rotateBanker}
               roundsPerPlayer={room.bankerRoundsPerPlayer}
@@ -677,6 +645,22 @@ export const OnlineRoom: React.FC<OnlineRoomProps> = ({
                       </div>
 
                       <div className="lobby-seat__right">
+                        {p.id !== mySocketId && privateChat.canChatWith(p.role) && (
+                          <button
+                            type="button"
+                            className="lobby-mini-action"
+                            data-testid={`lobby-chat-btn-${p.id}`}
+                            onClick={() => privateChat.openChat(p.id)}
+                          >
+                            💬 私聊
+                            {(privateChat.unreadCounts[p.id] ?? 0) > 0 &&
+                              !privateChat.mutedPlayers[p.id] && (
+                                <span className="header-chat-badge">
+                                  {privateChat.unreadCounts[p.id]}
+                                </span>
+                              )}
+                          </button>
+                        )}
                         {isHost && p.role !== 'banker' && (
                           <button
                             type="button"
@@ -738,6 +722,29 @@ export const OnlineRoom: React.FC<OnlineRoomProps> = ({
         </footer>
 
         {showRules && <RulesModal onClose={() => setShowRules(false)} />}
+
+        <PrivateChatDrawer
+          isOpen={Boolean(privateChat.activeTarget)}
+          target={privateChat.activeTarget}
+          participants={privateChat.otherParticipants}
+          unreadCounts={privateChat.unreadCounts}
+          mutedPlayers={privateChat.mutedPlayers}
+          myPlayerId={mySocketId}
+          myRole={me?.role ?? 'player'}
+          phase={room.phase}
+          messages={privateChat.activeMessages}
+          isMuted={
+            privateChat.activeTarget
+              ? Boolean(privateChat.mutedPlayers[privateChat.activeTarget.id])
+              : false
+          }
+          rateLimited={privateChat.rateLimited}
+          errorText={privateChat.errorText}
+          onSelectTarget={privateChat.openChat}
+          onToggleMute={privateChat.toggleMute}
+          onSend={privateChat.sendMessage}
+          onClose={privateChat.closeChat}
+        />
       </div>
     );
   }
@@ -745,54 +752,8 @@ export const OnlineRoom: React.FC<OnlineRoomProps> = ({
   // ================= LIVE MULTIPLAYER TABLE =================
   const mySeatPlayer = me ? toSeatPlayer(me, true) : null;
 
-  const myIncomingLoanRequests = (room.loanRequests ?? []).filter(
-    (r) => r.lenderId === mySocketId,
-  );
-
   return (
     <div className="casino-room">
-      {myIncomingLoanRequests.length > 0 && (
-        <div
-          className="loan-consent-banner"
-          role="alert"
-          data-testid="loan-consent-banner"
-        >
-          <span className="loan-consent-banner__text">
-            💸 <b>{myIncomingLoanRequests[0].borrowerName}</b> asks to borrow{' '}
-            <b>${myIncomingLoanRequests[0].amount.toLocaleString()}</b> from you
-          </span>
-          <div className="loan-request-actions">
-            <button
-              type="button"
-              className="loan-approve-btn"
-              disabled={(me?.score ?? 0) < myIncomingLoanRequests[0].amount}
-              onClick={() => {
-                soundEngine.playButtonClick();
-                getSocket().emit('respond_loan_request', {
-                  requestId: myIncomingLoanRequests[0].id,
-                  approve: true,
-                });
-              }}
-            >
-              ✓ Approve &amp; Lend
-            </button>
-            <button
-              type="button"
-              className="loan-decline-btn"
-              onClick={() => {
-                soundEngine.playButtonClick();
-                getSocket().emit('respond_loan_request', {
-                  requestId: myIncomingLoanRequests[0].id,
-                  approve: false,
-                });
-              }}
-            >
-              ✕ Decline
-            </button>
-          </div>
-        </div>
-      )}
-
       <header className="table-header">
         <div className="table-header__brand">
           <img
@@ -839,26 +800,24 @@ export const OnlineRoom: React.FC<OnlineRoomProps> = ({
             <span>Rules</span>
           </button>
 
-          <button
-            id="loans-btn"
-            type="button"
-            className="btn-table-control header-loans-btn"
-            onClick={() => {
-              soundEngine.playButtonClick();
-              setShowLoans(true);
-            }}
-          >
-            <span aria-hidden="true">💳</span>
-            <span className="btn-label">Loans</span>
-            {(room.loans ?? []).some((l) => l.borrowerId === mySocketId && l.remaining > 0) && (
-              <span className="header-loans-badge">
-                $
-                {(room.loans ?? [])
-                  .filter((l) => l.borrowerId === mySocketId && l.remaining > 0)
-                  .reduce((sum, l) => sum + l.remaining, 0)}
-              </span>
-            )}
-          </button>
+          {privateChat.otherParticipants.length > 0 && (
+            <button
+              id="open-chat-btn"
+              data-testid="open-chat-btn"
+              type="button"
+              className="btn-table-control header-chat-btn"
+              onClick={privateChat.openDefaultChat}
+              title="Private Chat (私聊)"
+            >
+              <span aria-hidden="true">💬</span>
+              <span className="btn-label">私聊</span>
+              {privateChat.totalUnreadCount > 0 && (
+                <span className="header-chat-badge" data-testid="header-chat-unread">
+                  {privateChat.totalUnreadCount > 99 ? '99+' : privateChat.totalUnreadCount}
+                </span>
+              )}
+            </button>
+          )}
 
           <BankerRotationControl
             rotateBanker={room.rotateBanker}
@@ -939,6 +898,7 @@ export const OnlineRoom: React.FC<OnlineRoomProps> = ({
                 const isSeatFlipped =
                   room.phase === 'showdown' &&
                   !cardSlam.isHoldingSettlement &&
+                  reveal.stage !== 'idle' &&
                   (reveal.stage !== 'flipping' || reveal.flippedSeatIds.has(seat.id));
                 return (
                   <OpponentSeat
@@ -957,7 +917,7 @@ export const OnlineRoom: React.FC<OnlineRoomProps> = ({
                     otherPlayerHasNatural9={otherHasNat9}
                     cardsFaceUpOverride={
                       room.phase === 'showdown'
-                        ? cardSlam.isHoldingSettlement
+                        ? cardSlam.isHoldingSettlement || reveal.stage === 'idle'
                           ? false
                           : reveal.stage === 'flipping'
                             ? reveal.flippedSeatIds.has(seat.id)
@@ -1012,12 +972,26 @@ export const OnlineRoom: React.FC<OnlineRoomProps> = ({
                     {formatMoney(totalTableAction)}
                   </span>
 
-                  <div className="table-status" role="status" aria-live="polite">
-                    {room.phase === 'showdown' && !reveal.showPayouts
-                      ? reveal.showPoints
-                        ? 'All hands revealed — counting points…'
-                        : 'Revealing hands…'
-                      : room.statusMessage}
+                  <div className="table-status" role="status" aria-live="polite" data-testid="table-status">
+                    {room.phase === 'dealing'
+                      ? room.statusMessage
+                      : room.phase !== 'betting' &&
+                          (mySeatPlayer?.hand.length ?? 0) >= 2 &&
+                          !cardSlam.bothInitialRevealed
+                        ? 'Your cards are dealt — tap or swipe up to reveal!'
+                        : (mySeatPlayer?.hand.length ?? 0) === 3 &&
+                            cardSlam.thirdCardPhase !== 'landed'
+                          ? cardSlam.thirdCardPhase === 'hovering' ||
+                              cardSlam.thirdCardPhase === 'slamming'
+                            ? 'Throwing your 3rd card…'
+                            : 'Swipe up or tap to throw your 3rd card!'
+                          : room.phase === 'showdown' && !reveal.showPayouts
+                            ? reveal.showPoints
+                              ? 'All hands revealed — counting points…'
+                              : reveal.stage === 'flipping'
+                                ? 'Revealing hands…'
+                                : 'Preparing reveal…'
+                            : room.statusMessage}
                   </div>
 
                   {/* Multiplayer Betting Panel */}
@@ -1143,34 +1117,6 @@ export const OnlineRoom: React.FC<OnlineRoomProps> = ({
                                 }`}
                           </button>
                         )}
-
-                        {me.score < 0 && (
-                          <button
-                            id="borrow-money-btn"
-                            type="button"
-                            className="btn-action borrow-money-btn"
-                            onClick={() => {
-                              soundEngine.playButtonClick();
-                              setShowLoans(true);
-                            }}
-                          >
-                            💳 Borrow Money
-                          </button>
-                        )}
-
-                        {me.score < MIN_BET && (
-                          <button
-                            id="topup-btn"
-                            type="button"
-                            className="btn-secondary btn-action"
-                            onClick={() => {
-                              soundEngine.playChipClick();
-                              getSocket().emit('top_up');
-                            }}
-                          >
-                            Top Up +$1,000
-                          </button>
-                        )}
                       </div>
                     </div>
                   )}
@@ -1232,58 +1178,6 @@ export const OnlineRoom: React.FC<OnlineRoomProps> = ({
                             }}
                           />
                         )}
-
-                      {reveal.showNextRound && me && me.score < 0 && (
-                        <button
-                          id="borrow-money-showdown-btn"
-                          type="button"
-                          className="btn-action borrow-money-btn"
-                          onClick={() => {
-                            soundEngine.playButtonClick();
-                            setShowLoans(true);
-                          }}
-                        >
-                          💳 Borrow Money
-                        </button>
-                      )}
-
-                      {reveal.showNextRound && (
-                        <>
-                          <button
-                            id="house-borrow-btn"
-                            data-testid="house-borrow-btn"
-                            type="button"
-                            className="btn-action borrow-money-btn"
-                            disabled={myHouseDebt >= BORROW_MAX_DEBT}
-                            title={
-                              myHouseDebt >= BORROW_MAX_DEBT
-                                ? 'Debt cap ($5,000) reached'
-                                : 'Borrow chips ($500–$5,000)'
-                            }
-                            onClick={() => {
-                              soundEngine.playButtonClick();
-                              setBorrowModal({ tab: 'borrow', autoTriggered: false });
-                            }}
-                          >
-                            💰 Borrow · 借錢
-                          </button>
-
-                          {myHouseDebt > 0 && (
-                            <button
-                              id="house-repay-btn"
-                              data-testid="house-repay-btn"
-                              type="button"
-                              className="btn-action repay-action-btn"
-                              onClick={() => {
-                                soundEngine.playButtonClick();
-                                setBorrowModal({ tab: 'repay', autoTriggered: false });
-                              }}
-                            >
-                              💸 Repay · 還錢
-                            </button>
-                          )}
-                        </>
-                      )}
 
                       {reveal.showNextRound && canControlRound && (
                         <button
@@ -1348,7 +1242,12 @@ export const OnlineRoom: React.FC<OnlineRoomProps> = ({
                         index === 2 && cardSlam.thirdCardPhase === 'hovering';
                       const isThrowable = isInitialPending || isThirdPending;
                       const effectiveFaceUp =
-                        isThrowable || isThirdHovering ? false : card.faceUp;
+                        room.phase === 'betting' || room.phase === 'dealing'
+                          ? false
+                          : index < 2
+                            ? cardSlam.revealedInitial[index]
+                            : cardSlam.thirdCardPhase === 'slamming' ||
+                              cardSlam.thirdCardPhase === 'landed';
                       const cardSlamStyle: 'none' | 'normal' | 'dramatic' =
                         index < 2 && cardSlam.revealedInitial[index]
                           ? cardSlam.initialSlamStyles[index]
@@ -1370,7 +1269,10 @@ export const OnlineRoom: React.FC<OnlineRoomProps> = ({
                             interactive={effectiveFaceUp}
                             selected={selectedCardId === card.id}
                             goldenShine={Boolean(
-                              mySeatPlayer.revealed && myHandEval?.isNatural89
+                              effectiveFaceUp &&
+                                cardSlam.bothInitialRevealed &&
+                                mySeatPlayer.revealed &&
+                                myHandEval?.isNatural89
                             )}
                             slam={cardSlamStyle}
                             throwable={isThrowable}
@@ -1407,15 +1309,16 @@ export const OnlineRoom: React.FC<OnlineRoomProps> = ({
 
               <PlayerBadge
                 player={mySeatPlayer}
-                isActive={isMyTurn || room.phase === 'betting'}
+                isActive={
+                  (isMyTurn && cardSlam.bothInitialRevealed) ||
+                  room.phase === 'betting'
+                }
                 handEval={myHandEval}
                 onOpenThrowMenu={() => handleOpenThrowMenu()}
                 throwCooldownSec={throwCooldownSec}
                 impactReaction={impactedTargets[mySeatPlayer.id] ?? null}
                 winStreak={winStreaks[mySeatPlayer.id] ?? 0}
                 roundNumber={room.roundNumber}
-                debt={myHouseDebt}
-                borrowPopup={borrowPopup}
                 showPoints={
                   reveal.showPoints &&
                   cardSlam.bothInitialRevealed &&
@@ -1464,85 +1367,12 @@ export const OnlineRoom: React.FC<OnlineRoomProps> = ({
 
       {showRules && <RulesModal onClose={() => setShowRules(false)} />}
 
-      {showLoans && mySeatPlayer && (
-        <LoanModal
-          myId={mySeatPlayer.id}
-          myName={mySeatPlayer.name}
-          myScore={mySeatPlayer.score}
-          players={room.players.map((p) => toSeatPlayer(p, p.id === mySocketId))}
-          loans={room.loans ?? []}
-          loanRequests={room.loanRequests ?? []}
-          canTransact={room.phase === 'betting' || room.phase === 'showdown'}
-          onBorrow={(lenderId, amount) => {
-            soundEngine.playButtonClick();
-            getSocket().emit('borrow_money', { lenderId, amount });
-          }}
-          onRepay={(loanId, amount) => {
-            soundEngine.playButtonClick();
-            getSocket().emit('repay_loan', { loanId, amount });
-          }}
-          onRespondRequest={(requestId, approve) => {
-            soundEngine.playButtonClick();
-            getSocket().emit('respond_loan_request', { requestId, approve });
-          }}
-          onClose={() => setShowLoans(false)}
-        />
-      )}
-
-      {borrowModal && room.phase === 'showdown' && mySeatPlayer && (
-        <BorrowRepayModal
-          initialTab={borrowModal.tab}
-          cash={mySeatPlayer.score}
-          debt={myHouseDebt}
-          autoTriggered={borrowModal.autoTriggered}
-          onConfirmBorrow={(amount) => {
-            getSocket().emit(
-              'house_borrow',
-              { amount },
-              (res?: { ok: boolean }) => {
-                if (res?.ok) {
-                  soundEngine.playCoinCascade();
-                  const popId = Date.now();
-                  setBorrowPopup({ id: popId, amount });
-                  const clearPop = window.setTimeout(() => {
-                    setBorrowPopup((curr) => (curr?.id === popId ? null : curr));
-                  }, 1400);
-                  reactionTimersRef.current.push(clearPop);
-                }
-              },
-            );
-            setBorrowModal(null);
-          }}
-          onConfirmRepay={(amount, repayAll) => {
-            soundEngine.playChipClick();
-            getSocket().emit('house_repay', { amount, all: repayAll });
-            setBorrowModal(null);
-          }}
-          onClose={() => setBorrowModal(null)}
-        />
-      )}
-
-      {showBankruptGameOver && (
-        <BankruptGameOverModal
-          roundsPlayed={room.roundNumber}
-          biggestWin={biggestWin}
-          debt={myHouseDebt}
-          onStartAgain={() => {
-            soundEngine.playButtonClick();
-            getSocket().emit('bankrupt_restart');
-            setBiggestWin(0);
-            setShowBankruptGameOver(false);
-          }}
-        />
-      )}
-
       {showSummary && (
         <GameSummaryModal
           players={room.players.map((p) => toSeatPlayer(p, p.id === mySocketId))}
           myId={mySocketId}
           roundNumber={room.roundNumber}
           roomCode={room.code}
-          loans={room.loans ?? []}
           onStay={() => {
             soundEngine.playButtonClick();
             setShowSummary(false);
@@ -1557,6 +1387,9 @@ export const OnlineRoom: React.FC<OnlineRoomProps> = ({
       <PrivateChatDrawer
         isOpen={Boolean(privateChat.activeTarget)}
         target={privateChat.activeTarget}
+        participants={privateChat.otherParticipants}
+        unreadCounts={privateChat.unreadCounts}
+        mutedPlayers={privateChat.mutedPlayers}
         myPlayerId={mySocketId}
         myRole={me?.role ?? 'player'}
         phase={room.phase}
@@ -1568,6 +1401,7 @@ export const OnlineRoom: React.FC<OnlineRoomProps> = ({
         }
         rateLimited={privateChat.rateLimited}
         errorText={privateChat.errorText}
+        onSelectTarget={privateChat.openChat}
         onToggleMute={privateChat.toggleMute}
         onSend={privateChat.sendMessage}
         onClose={privateChat.closeChat}

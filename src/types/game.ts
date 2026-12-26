@@ -78,10 +78,6 @@ export interface Player {
   lastOutcome: MatchupOutcome | null;
   /** Brief reason text shown after showdown */
   lastResultNote: string | null;
-  /** Outstanding house borrow debt (only visible to self) */
-  debt?: number;
-  /** Whether this player currently has outstanding debt (shown as icon to others without amount) */
-  hasDebt?: boolean;
 }
 
 export interface GameConfig {
@@ -116,27 +112,6 @@ export interface ReactionEvent {
   durationMs: number;
   /** Measured stage-relative coordinates for curved 3D trajectory from sender avatar to target avatar */
   coords?: ThrowCoordinates;
-}
-
-export interface LoanRecord {
-  id: string;
-  borrowerId: string;
-  borrowerName: string;
-  lenderId: string;
-  lenderName: string;
-  amount: number;
-  remaining: number;
-  createdAt: number;
-}
-
-export interface LoanRequest {
-  id: string;
-  borrowerId: string;
-  borrowerName: string;
-  lenderId: string;
-  lenderName: string;
-  amount: number;
-  createdAt: number;
 }
 
 export interface TableState {

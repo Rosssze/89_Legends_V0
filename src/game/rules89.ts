@@ -427,7 +427,7 @@ export function dealCardToSeat(
 
   const dealtCard: CardData = {
     ...topCard,
-    faceUp: target.isHuman || target.revealed,
+    faceUp: state.phase === 'dealing' ? false : target.isHuman || target.revealed,
   };
 
   const nextPlayers = state.players.map((p, idx) =>

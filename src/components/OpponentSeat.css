@@ -163,16 +163,46 @@
   transform: scale(0.92);
 }
 
+.avatar-chat-btn {
+  width: 22px;
+  height: 22px;
+  margin-left: 2px;
+  border-radius: 50%;
+  border: 1px solid rgba(94, 214, 146, 0.7);
+  background: linear-gradient(180deg, rgba(22, 82, 58, 0.96) 0%, rgba(12, 48, 34, 0.98) 100%);
+  color: #ecfdf5;
+  font-size: 0.65rem;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+  transition: transform 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.avatar-chat-btn:hover {
+  transform: scale(1.14) translateY(-1px);
+  border-color: #86efac;
+  box-shadow: 0 0 10px rgba(94, 214, 146, 0.55);
+}
+
+.avatar-chat-btn:active {
+  transform: scale(0.92);
+}
+
 .opp-seat--compact .opp-seat__avatar {
   width: 20px;
   height: 20px;
   font-size: 0.64rem;
 }
 
-.opp-seat--compact .avatar-throw-btn {
+.opp-seat--compact .avatar-throw-btn,
+.opp-seat--compact .avatar-chat-btn {
   width: 19px;
   height: 19px;
-  font-size: 0.6rem;
+  font-size: 0.58rem;
 }
 
 .opp-seat__name {
@@ -257,19 +287,6 @@
   background: rgba(255, 255, 255, 0.1);
   color: var(--text-secondary);
   border: 1px solid rgba(255, 255, 255, 0.15);
-}
-
-.opp-borrowed-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 1px 4px;
-  border-radius: 6px;
-  background: rgba(245, 158, 11, 0.22);
-  border: 1px solid rgba(251, 191, 36, 0.55);
-  font-size: 0.62rem;
-  line-height: 1;
-  flex-shrink: 0;
 }
 
 /* Cards inside Opponent Seat */

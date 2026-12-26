@@ -16,6 +16,9 @@ export interface PrivateChatTarget {
 interface PrivateChatDrawerProps {
   isOpen: boolean;
   target: PrivateChatTarget | null;
+  participants?: PrivateChatTarget[];
+  unreadCounts?: Record<string, number>;
+  mutedPlayers?: Record<string, boolean>;
   myPlayerId: string;
   myRole: 'banker' | 'player';
   phase: string;
@@ -23,8 +26,9 @@ interface PrivateChatDrawerProps {
   isMuted: boolean;
   rateLimited: boolean;
   errorText: string | null;
+  onSelectTarget?: (playerId: string) => void;
   onToggleMute: (playerId: string) => void;
-  onSend: (toPlayerId: string, message: string) => void;
+  onSend: (toPlayerId: string, message: string) => boolean | void;
   onClose: () => void;
 }
 
@@ -42,6 +46,9 @@ function formatTime(ts: number): string {
 export const PrivateChatDrawer: React.FC<PrivateChatDrawerProps> = ({
   isOpen,
   target,
+  participants = [],
+  unreadCounts = {},
+  mutedPlayers = {},
   myPlayerId,
   myRole,
   phase,
@@ -49,6 +56,7 @@ export const PrivateChatDrawer: React.FC<PrivateChatDrawerProps> = ({
   isMuted,
   rateLimited,
   errorText,
+  onSelectTarget,
   onToggleMute,
   onSend,
   onClose,
@@ -87,8 +95,10 @@ export const PrivateChatDrawer: React.FC<PrivateChatDrawerProps> = ({
     if (!canSendFreeText) return;
     const trimmed = draft.trim();
     if (!trimmed) return;
-    onSend(target.id, trimmed);
-    setDraft('');
+    const sent = onSend(target.id, trimmed);
+    if (sent !== false) {
+      setDraft('');
+    }
   };
 
   const initial = target.name.trim().charAt(0).toUpperCase() || 'P';
@@ -139,6 +149,36 @@ export const PrivateChatDrawer: React.FC<PrivateChatDrawerProps> = ({
           </button>
         </div>
       </div>
+
+      {/* Partner Switcher Tabs */}
+      {participants.length > 1 && onSelectTarget && (
+        <div className="private-chat__tabs" data-testid="private-chat-tabs">
+          {participants.map((p) => {
+            const active = p.id === target.id;
+            const unread = !mutedPlayers[p.id] ? (unreadCounts[p.id] ?? 0) : 0;
+            const isBankerSeat = p.role === 'banker';
+            return (
+              <button
+                key={p.id}
+                type="button"
+                className={`private-chat__tab ${
+                  active ? 'private-chat__tab--active' : ''
+                } ${isBankerSeat ? 'private-chat__tab--banker' : ''}`}
+                data-testid={`chat-tab-${p.id}`}
+                onClick={() => onSelectTarget(p.id)}
+              >
+                <span>{p.name}</span>
+                {isBankerSeat && <span className="private-chat__tab-lock">莊</span>}
+                {unread > 0 && (
+                  <span className="private-chat__tab-unread">
+                    {unread > 99 ? '99+' : unread}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {/* Banker Exclusion Notice */}
       {isBankerBlocked && (

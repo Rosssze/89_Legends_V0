@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import type { LoanRecord, Player } from '../types/game';
+import type { Player } from '../types/game';
 import {
   STARTING_PLAYER_BANKROLL,
   formatMoney,
@@ -12,7 +12,6 @@ interface GameSummaryModalProps {
   myId: string;
   roundNumber: number;
   roomCode?: string;
-  loans?: LoanRecord[];
   onStay: () => void;
   onConfirmLeave: () => void;
 }
@@ -22,18 +21,12 @@ export const GameSummaryModal: React.FC<GameSummaryModalProps> = ({
   myId,
   roundNumber,
   roomCode,
-  loans = [],
   onStay,
   onConfirmLeave,
 }) => {
   const rankedPlayers = useMemo(() => {
     return [...players].sort((a, b) => b.score - a.score);
   }, [players]);
-
-  const activeLoans = useMemo(
-    () => loans.filter((l) => l.remaining > 0),
-    [loans],
-  );
 
   const myPlayer = players.find((p) => p.id === myId) ?? players[0];
   const myNet = (myPlayer?.score ?? STARTING_PLAYER_BANKROLL) - STARTING_PLAYER_BANKROLL;
@@ -147,22 +140,6 @@ export const GameSummaryModal: React.FC<GameSummaryModalProps> = ({
             })}
           </ul>
         </div>
-
-        {activeLoans.length > 0 && (
-          <div className="summary-loans">
-            <h3>Unpaid IOUs</h3>
-            <ul className="summary-loans-list">
-              {activeLoans.map((loan) => (
-                <li key={loan.id} className="summary-loan-row">
-                  <span>
-                    {loan.borrowerName} → {loan.lenderName}
-                  </span>
-                  <strong>{formatMoney(loan.remaining)}</strong>
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
 
         <div className="summary-modal-actions">
           <button

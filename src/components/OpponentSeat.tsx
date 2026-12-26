@@ -206,6 +206,21 @@ export const OpponentSeat: React.FC<OpponentSeatProps> = ({
                 <span aria-hidden="true">🎁</span>
               </button>
             )}
+            {onOpenChat && canChat && (
+              <button
+                type="button"
+                className="avatar-chat-btn"
+                data-testid={`chat-btn-${player.id}`}
+                aria-label={`Private chat (私聊) with ${player.name}`}
+                title={`Private chat (私聊) with ${player.name}`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onOpenChat(player.id);
+                }}
+              >
+                <span aria-hidden="true">💬</span>
+              </button>
+            )}
           </div>
           {onOpenChat ? (
             <button
@@ -228,16 +243,6 @@ export const OpponentSeat: React.FC<OpponentSeatProps> = ({
                 🔥
               </span>
               {winStreak}
-            </span>
-          )}
-          {player.hasDebt && (
-            <span
-              className="opp-borrowed-icon"
-              data-testid={`opp-borrowed-${player.id}`}
-              title="Borrowed chips"
-              aria-label="Borrowed chips"
-            >
-              💳
             </span>
           )}
           {player.role === 'banker' && (
