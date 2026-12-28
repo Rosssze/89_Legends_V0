@@ -45,6 +45,12 @@ import {
   buildVictoryPayload,
   type VictoryPayload,
 } from './victory/victoryConfig';
+import { MultiplierCharacterOverlay } from './victory/MultiplierCharacterOverlay';
+import {
+  CHARACTER_CELEBRATION_DURATIONS,
+  buildMultiplierDramaEvent,
+  type MultiplierDramaEvent,
+} from './victory/characterCelebrationConfig';
 import './GameTable.css';
 import './OnlineRoom.css';
 
@@ -151,6 +157,8 @@ export const OnlineRoom: React.FC<OnlineRoomProps> = ({
   const [victoryPayload, setVictoryPayload] = useState<VictoryPayload | null>(
     null
   );
+  const [characterEvent, setCharacterEvent] =
+    useState<MultiplierDramaEvent | null>(null);
   // Tracks celebrated room+round keys so duplicate broadcasts or reconnects never replay animations
   const celebratedRoundsRef = useRef<Set<string>>(new Set());
   // Tracks seen throw event IDs to prevent duplicate animations across reconnects/broadcasts
@@ -320,15 +328,24 @@ export const OnlineRoom: React.FC<OnlineRoomProps> = ({
             const seatPlayers = nextRoom.players.map((p) =>
               toSeatPlayer(p, p.id === mySocketId)
             );
+            const drama = buildMultiplierDramaEvent(
+              seatPlayers,
+              mySocketId,
+              nextRoom.bankerIndex,
+              roundKey
+            );
             const payload = buildVictoryPayload(
               seatPlayers,
               mySocketId,
               roundKey,
               true
             );
+            if (drama) {
+              setCharacterEvent(drama);
+            }
             if (payload) {
               setVictoryPayload(payload);
-            } else {
+            } else if (drama?.kind !== 'banker_loss_vignette') {
               soundEngine.playShowdownCue(true);
             }
           }
@@ -337,6 +354,7 @@ export const OnlineRoom: React.FC<OnlineRoomProps> = ({
       });
       if (nextRoom.phase !== 'showdown') {
         setVictoryPayload(null);
+        setCharacterEvent(null);
       }
       if (nextRoom.phase === 'betting') {
         setSelectedCardId(null);
@@ -920,6 +938,22 @@ export const OnlineRoom: React.FC<OnlineRoomProps> = ({
             onToggleMute={onToggleMute}
             throwEffectsEnabled={throwEffectsEnabled}
             onToggleThrowEffects={onToggleThrowEffects}
+            onPreviewCharacter={(multiplier) => {
+              const kind =
+                multiplier === 3 ? 'god_of_gamblers' : 'god_of_wealth';
+              setCharacterEvent({
+                roundKey: `preview-char-${multiplier}x-${Date.now()}`,
+                kind,
+                multiplier,
+                winnerId: mySocketId,
+                winnerName: myPlayerRecord?.name ?? 'You',
+                delta: multiplier === 3 ? 300 : 100,
+                handLabel:
+                  multiplier === 3 ? '3× Trips Showcase' : '2× Suit Showcase',
+                durationMs: CHARACTER_CELEBRATION_DURATIONS[kind],
+                holdsSettlement: true,
+              });
+            }}
           />
 
           {isHost && (
@@ -1314,14 +1348,29 @@ export const OnlineRoom: React.FC<OnlineRoomProps> = ({
               </div>
             </section>
 
+            {/* 3D Multiplier Character Celebration (2× God of Wealth / 3× God of Gamblers / Mini AI / Banker Loss Vignette) */}
+            {characterEvent &&
+              (characterEvent.roundKey.startsWith('preview-') ||
+                (room.phase === 'showdown' && reveal.showPayouts)) && (
+                <MultiplierCharacterOverlay
+                  key={characterEvent.roundKey}
+                  event={characterEvent}
+                  onTableShake={triggerSlamShake}
+                  onComplete={() => setCharacterEvent(null)}
+                />
+              )}
+
             {/* Multi-Level Winning Celebration (Levels 1–3) */}
-            {victoryPayload && room.phase === 'showdown' && reveal.showPayouts && (
-              <VictoryCelebration
-                key={victoryPayload.roundKey}
-                payload={victoryPayload}
-                onContinue={() => setVictoryPayload(null)}
-              />
-            )}
+            {victoryPayload &&
+              room.phase === 'showdown' &&
+              reveal.showPayouts &&
+              !characterEvent?.holdsSettlement && (
+                <VictoryCelebration
+                  key={victoryPayload.roundKey}
+                  payload={victoryPayload}
+                  onContinue={() => setVictoryPayload(null)}
+                />
+              )}
 
             {/* 3D Flying Banana / Cake / Poo Overlay */}
             {throwEffectsEnabled && <ReactionOverlay reactions={reactions} />}

@@ -12,6 +12,7 @@ interface AudioControlsProps {
   throwEffectsEnabled?: boolean;
   onToggleThrowEffects?: () => void;
   onPreviewVictory?: (level: 1 | 2 | 3) => void;
+  onPreviewCharacter?: (multiplier: 2 | 3) => void;
   onOpenChange?: (open: boolean) => void;
 }
 
@@ -25,6 +26,7 @@ export const AudioControls: React.FC<AudioControlsProps> = ({
   throwEffectsEnabled = true,
   onToggleThrowEffects,
   onPreviewVictory,
+  onPreviewCharacter,
   onOpenChange,
 }) => {
   const [open, setOpen] = useState(false);
@@ -197,6 +199,40 @@ export const AudioControls: React.FC<AudioControlsProps> = ({
                     L{lvl}
                   </button>
                 ))}
+              </div>
+            </div>
+          )}
+
+          {onPreviewCharacter && (
+            <div className="audio-preview-row">
+              <span className="audio-preview-label">3D Character FX</span>
+              <div className="audio-preview-btns">
+                <button
+                  id="preview-char-2x"
+                  data-testid="preview-char-2x"
+                  type="button"
+                  className="audio-pill-btn"
+                  onClick={() => {
+                    victorySoundManager.markUserGesture();
+                    setOpen(false);
+                    onPreviewCharacter(2);
+                  }}
+                >
+                  財神 2×
+                </button>
+                <button
+                  id="preview-char-3x"
+                  data-testid="preview-char-3x"
+                  type="button"
+                  className="audio-pill-btn"
+                  onClick={() => {
+                    victorySoundManager.markUserGesture();
+                    setOpen(false);
+                    onPreviewCharacter(3);
+                  }}
+                >
+                  賭神 3×
+                </button>
               </div>
             </div>
           )}

@@ -1,0 +1,696 @@
+/* ==========================================================================
+   3D Character Multiplier Celebrations
+   - 2x Win: God of Wealth (財神) — "財神到！2倍！"
+   - 3x Win: God of Gamblers (賭神) — "賭神降臨！3倍！"
+   - Mini AI/Banker Side Badge (non-blocking, no full-screen takeover)
+   - Banker 2x/3x Loss: Dark Vignette (no character)
+   All animations strictly GPU-composited (transform + opacity) for 60 FPS.
+   ========================================================================== */
+
+.mco-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 55;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: inherit;
+  cursor: pointer;
+  perspective: 960px;
+  animation: mcoOverlayFadeIn 220ms ease-out forwards;
+}
+
+.mco-overlay--exit {
+  animation: mcoOverlayFadeOut 320ms ease-in forwards;
+}
+
+@keyframes mcoOverlayFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes mcoOverlayFadeOut {
+  from { opacity: 1; transform: scale(1); }
+  to { opacity: 0; transform: scale(0.96); }
+}
+
+.mco-backdrop {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.mco-backdrop--wealth {
+  background: radial-gradient(
+    ellipse 80% 70% at 50% 48%,
+    rgba(164, 18, 28, 0.56) 0%,
+    rgba(62, 10, 14, 0.78) 62%,
+    rgba(14, 5, 8, 0.88) 100%
+  );
+}
+
+.mco-backdrop--gambler {
+  background: radial-gradient(
+    ellipse 72% 66% at 50% 42%,
+    rgba(22, 34, 68, 0.58) 0%,
+    rgba(6, 11, 26, 0.86) 62%,
+    rgba(2, 4, 10, 0.94) 100%
+  );
+}
+
+/* Red & Gold Celestial Light Rays (2x God of Wealth) */
+.mco-rays--wealth {
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  width: 150vmax;
+  height: 150vmax;
+  margin-left: -75vmax;
+  margin-top: -75vmax;
+  pointer-events: none;
+  opacity: 0.65;
+  background: repeating-conic-gradient(
+    from 0deg,
+    rgba(255, 215, 72, 0.34) 0deg 10deg,
+    rgba(220, 38, 38, 0.24) 10deg 20deg,
+    transparent 20deg 30deg
+  );
+  mask-image: radial-gradient(circle, rgba(0, 0, 0, 0.95) 0%, transparent 56%);
+  -webkit-mask-image: radial-gradient(circle, rgba(0, 0, 0, 0.95) 0%, transparent 56%);
+  animation: mcoRaysSpin 11s linear infinite;
+  will-change: transform;
+}
+
+@keyframes mcoRaysSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+/* Dramatic Overhead Spotlight Cone (3x God of Gamblers) */
+.mco-spotlight-cone {
+  position: absolute;
+  top: -12%;
+  left: 50%;
+  width: min(560px, 115vw);
+  height: 120%;
+  transform: translateX(-50%);
+  pointer-events: none;
+  background: conic-gradient(
+    from 180deg at 50% 0%,
+    transparent 150deg,
+    rgba(255, 232, 130, 0.32) 168deg,
+    rgba(255, 250, 224, 0.45) 180deg,
+    rgba(56, 182, 255, 0.24) 192deg,
+    transparent 210deg
+  );
+  filter: blur(8px);
+  animation: mcoSpotlightReveal 750ms ease-out forwards;
+}
+
+@keyframes mcoSpotlightReveal {
+  0% { opacity: 0; transform: translateX(-50%) scaleX(0.45); }
+  100% { opacity: 1; transform: translateX(-50%) scaleX(1); }
+}
+
+/* Golden Shockwave Ring (3x Card Burst) */
+.mco-shockwave-ring {
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  border: 5px solid #ffe88c;
+  box-shadow:
+    0 0 32px rgba(255, 215, 72, 0.95),
+    inset 0 0 22px rgba(255, 230, 128, 0.7);
+  pointer-events: none;
+  opacity: 0;
+  animation: mcoShockwaveBurst 740ms cubic-bezier(0.16, 1, 0.3, 1) 1020ms forwards;
+}
+
+@keyframes mcoShockwaveBurst {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.35);
+  }
+  18% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(8.5);
+    border-width: 1px;
+  }
+}
+
+.mco-particles-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 12;
+  pointer-events: none;
+}
+
+/* Main Parallax Scene */
+.mco-scene {
+  position: relative;
+  z-index: 10;
+  width: 100%;
+  max-width: 520px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px 14px;
+  transform-style: preserve-3d;
+}
+
+.mco-scene--gambler {
+  animation: mcoGamblerScreenShake 460ms ease-out 1040ms both;
+}
+
+@keyframes mcoGamblerScreenShake {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  18% { transform: translate3d(-7px, 5px, 0); }
+  36% { transform: translate3d(7px, -4px, 0); }
+  54% { transform: translate3d(-5px, -3px, 0); }
+  74% { transform: translate3d(4px, 3px, 0); }
+}
+
+.mco-character-stage {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  perspective: 900px;
+  transform-style: preserve-3d;
+}
+
+/* ==========================================================================
+   3D Layered Characters (God of Wealth & God of Gamblers)
+   ========================================================================== */
+
+.mco-figure-3d {
+  position: relative;
+  width: clamp(178px, 44vw, 250px);
+  height: clamp(190px, 47vw, 268px);
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+
+.mco-figure-3d--mini {
+  width: 56px;
+  height: 60px;
+}
+
+.mco-character-svg {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* God of Wealth: Rise with bounce + 3D rotateY sway + idle float */
+.mco-character-stage--wealth .mco-caishen-3d {
+  animation:
+    mcoCaishenBounceRise 520ms cubic-bezier(0.22, 1.38, 0.36, 1) forwards,
+    mcoCaishenSway3D 1600ms ease-in-out 420ms infinite alternate;
+}
+
+@keyframes mcoCaishenBounceRise {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 120px, -60px) scale(0.72) rotateX(18deg);
+  }
+  65% {
+    opacity: 1;
+    transform: translate3d(0, -10px, 0) scale(1.06) rotateX(-4deg);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1) rotateX(0deg);
+  }
+}
+
+@keyframes mcoCaishenSway3D {
+  0% {
+    transform: translate3d(0, 0, 0) rotateY(-12deg) rotateZ(-2deg);
+  }
+  50% {
+    transform: translate3d(0, -7px, 10px) rotateY(0deg) rotateZ(0deg);
+  }
+  100% {
+    transform: translate3d(0, -2px, 0) rotateY(12deg) rotateZ(2deg);
+  }
+}
+
+.mco-caishen-aura {
+  position: absolute;
+  inset: 6%;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    rgba(255, 224, 96, 0.65) 0%,
+    rgba(239, 68, 68, 0.32) 48%,
+    transparent 74%
+  );
+  transform: translateZ(-28px);
+  filter: blur(10px);
+  animation: mcoAuraPulse 1.1s ease-in-out infinite alternate;
+}
+
+@keyframes mcoAuraPulse {
+  from { opacity: 0.72; transform: translateZ(-28px) scale(0.95); }
+  to { opacity: 1; transform: translateZ(-28px) scale(1.1); }
+}
+
+/* Front Parallax Gold Ingot (金元寶) */
+.mco-ingot-layer {
+  position: absolute;
+  left: 50%;
+  bottom: 4%;
+  width: 68%;
+  transform: translateX(-50%) translateZ(34px);
+  z-index: 4;
+  pointer-events: none;
+  filter: drop-shadow(0 0 16px rgba(255, 215, 64, 0.85))
+    drop-shadow(0 8px 14px rgba(0, 0, 0, 0.52));
+  animation: mcoIngotGlowBob 900ms ease-in-out infinite alternate;
+}
+
+.mco-figure-3d--mini .mco-ingot-layer {
+  transform: translateX(-50%) translateZ(8px);
+  filter: drop-shadow(0 0 6px rgba(255, 215, 64, 0.75));
+}
+
+.mco-ingot-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+@keyframes mcoIngotGlowBob {
+  0% {
+    transform: translateX(-50%) translateZ(34px) translateY(0) scale(1);
+    filter: drop-shadow(0 0 14px rgba(255, 215, 64, 0.8))
+      drop-shadow(0 8px 14px rgba(0, 0, 0, 0.5));
+  }
+  100% {
+    transform: translateX(-50%) translateZ(42px) translateY(-5px) scale(1.06);
+    filter: drop-shadow(0 0 26px rgba(255, 238, 128, 1))
+      drop-shadow(0 12px 18px rgba(0, 0, 0, 0.55));
+  }
+}
+
+.mco-ingot-sparkle {
+  position: absolute;
+  color: #fff9d6;
+  font-size: 1.05rem;
+  text-shadow: 0 0 12px #ffd84d;
+  animation: mcoSparklePop 720ms ease-in-out infinite alternate;
+}
+
+.mco-figure-3d--mini .mco-ingot-sparkle {
+  display: none;
+}
+
+.mco-ingot-sparkle--1 { top: -8px; left: 10%; animation-delay: 0ms; }
+.mco-ingot-sparkle--2 { top: -12px; right: 12%; font-size: 1.25rem; animation-delay: 240ms; }
+.mco-ingot-sparkle--3 { bottom: 18%; right: -4%; font-size: 0.9rem; animation-delay: 460ms; }
+
+@keyframes mcoSparklePop {
+  0% { opacity: 0.25; transform: scale(0.55) rotate(-18deg); }
+  100% { opacity: 1; transform: scale(1.22) rotate(18deg); }
+}
+
+/* God of Gamblers: Slow-motion entrance + flowing coat + idle 3D presence */
+.mco-character-stage--gambler .mco-dushen-3d {
+  animation:
+    mcoDushenSlowEntrance 780ms cubic-bezier(0.16, 1, 0.3, 1) forwards,
+    mcoDushenIdle3D 2200ms ease-in-out 780ms infinite alternate;
+}
+
+@keyframes mcoDushenSlowEntrance {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 72px, -110px) scale(0.76) rotateY(-24deg);
+  }
+  65% {
+    opacity: 1;
+    transform: translate3d(0, -4px, 12px) scale(1.04) rotateY(6deg);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1) rotateY(0deg);
+  }
+}
+
+@keyframes mcoDushenIdle3D {
+  0% { transform: translate3d(0, 0, 0) rotateY(-6deg); }
+  100% { transform: translate3d(0, -6px, 10px) rotateY(7deg); }
+}
+
+.mco-dushen-coat-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  transform-origin: 50% 52%;
+  transform: translateZ(-22px);
+  animation: mcoCoatFlow 1.1s ease-in-out infinite alternate;
+}
+
+.mco-coat-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+@keyframes mcoCoatFlow {
+  0% { transform: translateZ(-22px) skewX(-5deg) scaleX(0.98); }
+  100% { transform: translateZ(-22px) skewX(6deg) scaleX(1.07); }
+}
+
+/* 3D Playing Card Flicked Toward Camera -> Spins -> Grows -> Shatters into Gold */
+.mco-flick-card {
+  position: absolute;
+  left: 50%;
+  top: 52%;
+  width: 68px;
+  height: 96px;
+  margin-left: -34px;
+  margin-top: -48px;
+  z-index: 16;
+  pointer-events: none;
+  opacity: 0;
+  transform-style: preserve-3d;
+  animation: mcoCardFlickToCamera 680ms cubic-bezier(0.22, 0.72, 0.25, 1) 420ms forwards;
+  will-change: transform, opacity;
+}
+
+.mco-flick-card__face {
+  width: 100%;
+  height: 100%;
+  border-radius: 8px;
+  background: linear-gradient(155deg, #ffffff 0%, #fff7df 65%, #f4dc96 100%);
+  border: 2px solid #f0c24b;
+  box-shadow:
+    0 0 26px rgba(255, 224, 96, 0.95),
+    0 12px 28px rgba(0, 0, 0, 0.65);
+  color: #151822;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 5px 7px;
+  font-weight: 900;
+}
+
+.mco-flick-card__corner {
+  font-size: 0.95rem;
+  line-height: 1;
+  align-self: flex-start;
+}
+
+.mco-flick-card__corner--bot {
+  align-self: flex-end;
+  transform: rotate(180deg);
+}
+
+.mco-flick-card__center {
+  font-size: 2.2rem;
+  line-height: 1;
+  text-align: center;
+  color: #161b29;
+  filter: drop-shadow(0 0 6px rgba(240, 194, 75, 0.7));
+}
+
+@keyframes mcoCardFlickToCamera {
+  0% {
+    opacity: 0;
+    transform: translate3d(38px, 30px, 0) scale(0.32) rotateX(20deg) rotateY(0deg) rotateZ(-28deg);
+  }
+  18% {
+    opacity: 1;
+  }
+  78% {
+    opacity: 1;
+    transform: translate3d(0, -14px, 160px) scale(2.05) rotateX(-12deg) rotateY(540deg) rotateZ(12deg);
+    filter: brightness(1.25);
+  }
+  92% {
+    opacity: 1;
+    transform: translate3d(0, -18px, 210px) scale(2.35) rotateX(0deg) rotateY(720deg) rotateZ(0deg);
+    filter: brightness(2.2);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, -20px, 240px) scale(2.8) rotateY(760deg);
+    filter: brightness(3);
+  }
+}
+
+/* ==========================================================================
+   Big Slam Stamp Banners ("財神到！2倍！" / "賭神降臨！3倍！")
+   ========================================================================== */
+
+.mco-stamp {
+  position: relative;
+  z-index: 18;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 10px 22px 11px;
+  border-radius: 16px;
+  text-align: center;
+  max-width: calc(100% - 16px);
+  box-sizing: border-box;
+  opacity: 0;
+}
+
+.mco-stamp--wealth {
+  background: linear-gradient(180deg, rgba(168, 16, 26, 0.94) 0%, rgba(92, 8, 14, 0.96) 100%);
+  border: 2.5px solid #ffe27a;
+  box-shadow:
+    0 0 32px rgba(255, 210, 64, 0.85),
+    0 12px 28px rgba(0, 0, 0, 0.65);
+  animation: mcoStampSlam 520ms cubic-bezier(0.2, 1.48, 0.35, 1) 360ms forwards;
+}
+
+.mco-stamp--gambler {
+  background: linear-gradient(180deg, rgba(14, 24, 52, 0.95) 0%, rgba(6, 10, 24, 0.98) 100%);
+  border: 2.5px solid #ffd859;
+  box-shadow:
+    0 0 38px rgba(255, 210, 64, 0.92),
+    0 0 60px rgba(56, 182, 255, 0.48),
+    0 14px 32px rgba(0, 0, 0, 0.72);
+  animation: mcoStampSlam 540ms cubic-bezier(0.18, 1.52, 0.34, 1) 1040ms forwards;
+}
+
+.mco-stamp__main {
+  font-family: var(--font-display);
+  font-size: clamp(1.5rem, 6.2vw, 2.35rem);
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  line-height: 1.1;
+  background: linear-gradient(180deg, #ffffff 0%, #ffe680 48%, #f0a818 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 3px 10px rgba(255, 196, 36, 0.8));
+  white-space: nowrap;
+}
+
+.mco-stamp__sub {
+  font-size: clamp(0.76rem, 2.8vw, 0.95rem);
+  font-weight: 800;
+  color: #fff6d6;
+  letter-spacing: 0.03em;
+}
+
+@keyframes mcoStampSlam {
+  0% {
+    opacity: 0;
+    transform: scale(2.8) rotate(-8deg);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(0.92) rotate(2deg);
+  }
+  84% {
+    transform: scale(1.06) rotate(-1deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+.mco-skip-hint {
+  position: relative;
+  z-index: 18;
+  margin-top: 2px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: rgba(255, 245, 214, 0.72);
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.75);
+}
+
+/* ==========================================================================
+   AI / Banker Mini Side Celebration (Compact, Non-Blocking)
+   ========================================================================== */
+
+.mco-mini-badge {
+  position: absolute;
+  top: clamp(118px, 21%, 172px);
+  right: 12px;
+  z-index: 36;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px 6px 8px;
+  border-radius: 14px;
+  pointer-events: none;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.58);
+  animation: mcoMiniSlideIn 340ms cubic-bezier(0.22, 1.25, 0.36, 1) forwards;
+  max-width: min(230px, 68vw);
+}
+
+.mco-mini-badge--2x {
+  background: linear-gradient(135deg, rgba(145, 16, 26, 0.94) 0%, rgba(68, 8, 12, 0.96) 100%);
+  border: 1.5px solid rgba(255, 215, 72, 0.85);
+}
+
+.mco-mini-badge--3x {
+  background: linear-gradient(135deg, rgba(16, 28, 60, 0.95) 0%, rgba(7, 12, 28, 0.97) 100%);
+  border: 1.5px solid rgba(255, 215, 72, 0.9);
+}
+
+.mco-mini-badge--exit {
+  animation: mcoMiniSlideOut 300ms ease-in forwards;
+}
+
+.mco-mini-badge__figure {
+  flex-shrink: 0;
+}
+
+.mco-mini-badge__text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.mco-mini-badge__name {
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: rgba(255, 245, 220, 0.82);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mco-mini-badge__title {
+  font-size: 0.82rem;
+  font-weight: 900;
+  color: #ffe37e;
+  white-space: nowrap;
+}
+
+.mco-mini-badge__delta {
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: #86efac;
+}
+
+@keyframes mcoMiniSlideIn {
+  from { opacity: 0; transform: translate3d(28px, -6px, 0) scale(0.86); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+
+@keyframes mcoMiniSlideOut {
+  from { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+  to { opacity: 0; transform: translate3d(24px, -6px, 0) scale(0.9); }
+}
+
+/* ==========================================================================
+   Banker 2x/3x Loss: Brief Dark Vignette (No Character)
+   ========================================================================== */
+
+.mco-loss-vignette {
+  position: absolute;
+  inset: 0;
+  z-index: 42;
+  pointer-events: none;
+  border-radius: inherit;
+  background: radial-gradient(
+    ellipse 62% 58% at 50% 50%,
+    rgba(0, 0, 0, 0) 32%,
+    rgba(74, 6, 14, 0.48) 76%,
+    rgba(8, 2, 4, 0.86) 100%
+  );
+  animation: mcoLossVignettePulse 1250ms ease-out forwards;
+}
+
+.mco-loss-vignette--exit {
+  opacity: 0;
+  transition: opacity 280ms ease-out;
+}
+
+@keyframes mcoLossVignettePulse {
+  0% { opacity: 0; }
+  22% { opacity: 1; }
+  70% { opacity: 0.82; }
+  100% { opacity: 0; }
+}
+
+/* ==========================================================================
+   Mobile & Reduced-Motion Support
+   ========================================================================== */
+
+@media (max-width: 680px) {
+  .mco-figure-3d {
+    width: clamp(150px, 44vw, 200px);
+    height: clamp(162px, 47vw, 214px);
+  }
+
+  .mco-stamp {
+    padding: 8px 16px 9px;
+  }
+
+  .mco-mini-badge {
+    top: 122px;
+    right: 6px;
+    padding: 4px 9px 4px 6px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mco-rays--wealth,
+  .mco-caishen-aura,
+  .mco-ingot-layer,
+  .mco-ingot-sparkle,
+  .mco-dushen-coat-layer,
+  .mco-shockwave-ring,
+  .mco-scene--gambler,
+  .mco-character-stage--wealth .mco-caishen-3d,
+  .mco-character-stage--gambler .mco-dushen-3d {
+    animation: none !important;
+  }
+
+  .mco-stamp {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+
+  .mco-flick-card {
+    display: none !important;
+  }
+}

@@ -568,6 +568,260 @@ class VictorySoundManager {
   }
 
   // =========================================================================
+  // 2× WIN: GOD OF WEALTH (財神) — Gong + Festive Drum + Coin Shower
+  // =========================================================================
+  public playGodOfWealthIntro(roundKey: string): void {
+    const playGongAndDrums = () => {
+      const ctx = this.canPlaySfx();
+      if (!ctx || !this.sfxBus) return;
+      const now = ctx.currentTime;
+
+      // 1. Resonant Traditional Brass Gong (inharmonic metallic shimmer + warm low body)
+      const gongPartials = [
+        { freq: 118, gain: 0.24, dur: 1.55, type: 'sine' as OscillatorType },
+        { freq: 176, gain: 0.15, dur: 1.35, type: 'triangle' as OscillatorType },
+        { freq: 294, gain: 0.1, dur: 1.15, type: 'sine' as OscillatorType },
+        { freq: 421, gain: 0.075, dur: 0.95, type: 'sine' as OscillatorType },
+        { freq: 638, gain: 0.05, dur: 0.72, type: 'sine' as OscillatorType },
+        { freq: 912, gain: 0.032, dur: 0.52, type: 'sine' as OscillatorType },
+      ];
+      gongPartials.forEach((p) => {
+        const osc = this.trackNode(ctx.createOscillator());
+        const g = ctx.createGain();
+        osc.type = p.type;
+        osc.frequency.setValueAtTime(p.freq, now);
+        osc.frequency.exponentialRampToValueAtTime(p.freq * 0.985, now + p.dur);
+        g.gain.setValueAtTime(0.001, now);
+        g.gain.linearRampToValueAtTime(p.gain, now + 0.018);
+        g.gain.exponentialRampToValueAtTime(0.0008, now + p.dur);
+        osc.connect(g);
+        g.connect(this.sfxBus!);
+        osc.start(now);
+        osc.stop(now + p.dur + 0.04);
+      });
+
+      // Gong shimmer wash
+      const shimmerDur = 0.85;
+      const buf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * shimmerDur), ctx.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < data.length; i++) {
+        const t = i / data.length;
+        data[i] = (Math.random() * 2 - 1) * Math.pow(1 - t, 1.8);
+      }
+      const noise = this.trackNode(ctx.createBufferSource());
+      noise.buffer = buf;
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(1450, now);
+      bp.Q.value = 1.6;
+      const ng = ctx.createGain();
+      ng.gain.setValueAtTime(0.16, now);
+      ng.gain.exponentialRampToValueAtTime(0.001, now + shimmerDur);
+      noise.connect(bp);
+      bp.connect(ng);
+      ng.connect(this.sfxBus);
+      noise.start(now);
+      noise.stop(now + shimmerDur + 0.02);
+
+      // 2. Festive Chinese Drum Pattern (boom — boom — boom-boom!)
+      const drumHits = [0.06, 0.34, 0.56, 0.72, 0.94];
+      drumHits.forEach((offset, idx) => {
+        const t = now + offset;
+        const osc = this.trackNode(ctx.createOscillator());
+        const g = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(idx === 4 ? 148 : 132, t);
+        osc.frequency.exponentialRampToValueAtTime(48, t + 0.16);
+        g.gain.setValueAtTime(idx === 4 ? 0.34 : 0.25, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.2);
+        osc.connect(g);
+        g.connect(this.sfxBus!);
+        osc.start(t);
+        osc.stop(t + 0.22);
+      });
+    };
+
+    const playCoinShower = () => {
+      const ctx = this.canPlaySfx();
+      if (!ctx || !this.sfxBus) return;
+      const now = ctx.currentTime;
+      const coinFreqs = [2349, 2793, 3136, 3520, 4186, 3136, 3951, 4698, 3520, 4186, 5274, 3951];
+      coinFreqs.forEach((freq, i) => {
+        const t = now + i * 0.072;
+        const osc = this.trackNode(ctx.createOscillator());
+        const harm = this.trackNode(ctx.createOscillator());
+        const g = ctx.createGain();
+        osc.type = 'sine';
+        harm.type = 'triangle';
+        osc.frequency.setValueAtTime(freq, t);
+        harm.frequency.setValueAtTime(freq * 1.498, t);
+        g.gain.setValueAtTime(0.001, t);
+        g.gain.linearRampToValueAtTime(0.068, t + 0.008);
+        g.gain.exponentialRampToValueAtTime(0.0008, t + 0.19);
+        osc.connect(g);
+        harm.connect(g);
+        g.connect(this.sfxBus!);
+        osc.start(t);
+        harm.start(t);
+        osc.stop(t + 0.21);
+        harm.stop(t + 0.21);
+      });
+    };
+
+    this.scheduleCue(`${roundKey}:caishen:gong`, 20, playGongAndDrums);
+    this.scheduleCue(`${roundKey}:caishen:coins`, 320, playCoinShower);
+  }
+
+  // =========================================================================
+  // 3× WIN: GOD OF GAMBLERS (賭神) — Orchestral Hit + Card Whoosh + Coin Explosion
+  // =========================================================================
+  public playGodOfGamblersIntro(roundKey: string): void {
+    const playOrchestralHit = () => {
+      const ctx = this.canPlaySfx();
+      if (!ctx || !this.sfxBus) return;
+      const now = ctx.currentTime;
+
+      // Sub-bass timpani slam
+      const sub = this.trackNode(ctx.createOscillator());
+      const subG = ctx.createGain();
+      sub.type = 'sine';
+      sub.frequency.setValueAtTime(110, now);
+      sub.frequency.exponentialRampToValueAtTime(34, now + 0.55);
+      subG.gain.setValueAtTime(0.42, now);
+      subG.gain.exponentialRampToValueAtTime(0.001, now + 0.72);
+      sub.connect(subG);
+      subG.connect(this.sfxBus);
+      sub.start(now);
+      sub.stop(now + 0.75);
+
+      // Cinematic brass & strings dramatic chord (D minor / heroic fifths)
+      const chord = [146.83, 220.0, 293.66, 349.23, 440.0, 587.33];
+      chord.forEach((freq) => {
+        const osc = this.trackNode(ctx.createOscillator());
+        const filt = ctx.createBiquadFilter();
+        const g = ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(freq, now);
+        filt.type = 'lowpass';
+        filt.frequency.setValueAtTime(2800, now);
+        filt.frequency.exponentialRampToValueAtTime(750, now + 0.85);
+        g.gain.setValueAtTime(0.001, now);
+        g.gain.linearRampToValueAtTime(0.075, now + 0.025);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.92);
+        osc.connect(filt);
+        filt.connect(g);
+        g.connect(this.sfxBus!);
+        osc.start(now);
+        osc.stop(now + 0.95);
+      });
+    };
+
+    const playCardWhoosh = () => {
+      const ctx = this.canPlaySfx();
+      if (!ctx || !this.sfxBus) return;
+      const now = ctx.currentTime;
+      const dur = 0.54;
+
+      const buf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * dur), ctx.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < data.length; i++) {
+        const t = i / data.length;
+        const flutter = 0.65 + 0.35 * Math.sin(t * Math.PI * 14);
+        data[i] = (Math.random() * 2 - 1) * Math.sin(t * Math.PI) * flutter;
+      }
+      const noise = this.trackNode(ctx.createBufferSource());
+      noise.buffer = buf;
+
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.Q.value = 2.6;
+      bp.frequency.setValueAtTime(420, now);
+      bp.frequency.exponentialRampToValueAtTime(2800, now + dur * 0.72);
+      bp.frequency.exponentialRampToValueAtTime(900, now + dur);
+
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.01, now);
+      g.gain.linearRampToValueAtTime(0.28, now + dur * 0.55);
+      g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+
+      noise.connect(bp);
+      bp.connect(g);
+      g.connect(this.sfxBus);
+      noise.start(now);
+      noise.stop(now + dur + 0.02);
+    };
+
+    const playCoinExplosion = () => {
+      this.playGoldenExplosion();
+      const ctx = this.canPlaySfx();
+      if (!ctx || !this.sfxBus) return;
+      const now = ctx.currentTime;
+      const freqs = [2637, 3136, 3520, 4186, 4698, 5274, 3951, 3136, 4698, 5587, 4186, 3520, 5274, 6272];
+      freqs.forEach((f, idx) => {
+        const t = now + 0.03 + idx * 0.055;
+        const osc = this.trackNode(ctx.createOscillator());
+        const g = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(f, t);
+        g.gain.setValueAtTime(0.001, t);
+        g.gain.linearRampToValueAtTime(0.075, t + 0.008);
+        g.gain.exponentialRampToValueAtTime(0.0008, t + 0.22);
+        osc.connect(g);
+        g.connect(this.sfxBus!);
+        osc.start(t);
+        osc.stop(t + 0.24);
+      });
+    };
+
+    this.scheduleCue(`${roundKey}:dushen:orch`, 20, playOrchestralHit);
+    this.scheduleCue(`${roundKey}:dushen:whoosh`, 460, playCardWhoosh);
+    this.scheduleCue(`${roundKey}:dushen:explosion`, 1040, playCoinExplosion);
+  }
+
+  // =========================================================================
+  // BANKER 2×/3× LOSS: Low Dramatic Drum (No Character Celebration)
+  // =========================================================================
+  public playBankerMultiplierLossDrum(): void {
+    const ctx = this.canPlaySfx();
+    if (!ctx || !this.sfxBus) return;
+    const now = ctx.currentTime;
+
+    // Deep low drum thud
+    const drum = this.trackNode(ctx.createOscillator());
+    const drumGain = ctx.createGain();
+    drum.type = 'sine';
+    drum.frequency.setValueAtTime(92, now);
+    drum.frequency.exponentialRampToValueAtTime(36, now + 0.48);
+    drumGain.gain.setValueAtTime(0.38, now);
+    drumGain.gain.exponentialRampToValueAtTime(0.001, now + 0.68);
+    drum.connect(drumGain);
+    drumGain.connect(this.sfxBus);
+    drum.start(now);
+    drum.stop(now + 0.7);
+
+    // Subtle dark low-pass skin thump
+    const dur = 0.22;
+    const buf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * dur), ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < data.length; i++) {
+      data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / data.length, 2.6);
+    }
+    const noise = this.trackNode(ctx.createBufferSource());
+    noise.buffer = buf;
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(220, now);
+    const ng = ctx.createGain();
+    ng.gain.setValueAtTime(0.18, now);
+    ng.gain.exponentialRampToValueAtTime(0.001, now + dur);
+    noise.connect(lp);
+    lp.connect(ng);
+    ng.connect(this.sfxBus);
+    noise.start(now);
+    noise.stop(now + dur + 0.02);
+  }
+
+  // =========================================================================
   // OPTIONAL AMBIENT CASINO LOUNGE MUSIC (Independent Music Toggle + Volume)
   // =========================================================================
   private startMusicLoop(): void {

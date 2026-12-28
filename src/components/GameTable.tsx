@@ -53,6 +53,12 @@ import {
   buildVictoryPayload,
   type VictoryPayload,
 } from './victory/victoryConfig';
+import { MultiplierCharacterOverlay } from './victory/MultiplierCharacterOverlay';
+import {
+  CHARACTER_CELEBRATION_DURATIONS,
+  buildMultiplierDramaEvent,
+  type MultiplierDramaEvent,
+} from './victory/characterCelebrationConfig';
 import './GameTable.css';
 
 interface GameTableProps {
@@ -155,6 +161,8 @@ export const GameTable: React.FC<GameTableProps> = ({
   const [victoryPayload, setVictoryPayload] = useState<VictoryPayload | null>(
     null
   );
+  const [characterEvent, setCharacterEvent] =
+    useState<MultiplierDramaEvent | null>(null);
 
   const timersRef = useRef<number[]>([]);
   const reactionTimersRef = useRef<number[]>([]);
@@ -506,22 +514,41 @@ export const GameTable: React.FC<GameTableProps> = ({
       lastShowdownRoundRef.current !== table.roundNumber
     ) {
       lastShowdownRoundRef.current = table.roundNumber;
+      const humanId = table.players[0]?.id ?? 'human';
       const humanDelta = table.players[0]?.lastRoundDelta ?? 0;
+      const roundKey = `solo-r${table.roundNumber}`;
+
+      const drama = buildMultiplierDramaEvent(
+        table.players,
+        humanId,
+        table.bankerIndex,
+        roundKey
+      );
       const payload = buildVictoryPayload(
         table.players,
-        table.players[0]?.id ?? 'human',
-        `solo-r${table.roundNumber}`,
+        humanId,
+        roundKey,
         false
       );
 
-      if (payload) {
+      if (drama) {
+        const dramaT = window.setTimeout(() => {
+          setCharacterEvent(drama);
+          if (payload) {
+            setVictoryPayload(payload);
+          } else if (drama.kind !== 'banker_loss_vignette') {
+            soundEngine.playShowdownCue(humanDelta >= 0);
+          }
+        }, 60);
+        timersRef.current.push(dramaT);
+      } else if (payload) {
         const startT = window.setTimeout(() => setVictoryPayload(payload), 60);
         timersRef.current.push(startT);
       } else {
         soundEngine.playShowdownCue(humanDelta >= 0);
       }
     }
-  }, [table.phase, table.roundNumber, table.players, reveal.showPayouts]);
+  }, [table.phase, table.roundNumber, table.players, table.bankerIndex, reveal.showPayouts]);
 
   const executeDealCards = () => {
     soundEngine.playButtonClick();
@@ -596,6 +623,7 @@ export const GameTable: React.FC<GameTableProps> = ({
     setSelectedCardId(null);
     setIsActionLock(false);
     setVictoryPayload(null);
+    setCharacterEvent(null);
     setBetSecondsLeft(15);
 
     const shouldRotate =
@@ -641,6 +669,7 @@ export const GameTable: React.FC<GameTableProps> = ({
     setSelectedCardId(null);
     setIsActionLock(false);
     setVictoryPayload(null);
+    setCharacterEvent(null);
     setBetSecondsLeft(15);
     setBankerRoundCount(1);
     privateChat.clearAllChats();
@@ -799,6 +828,23 @@ export const GameTable: React.FC<GameTableProps> = ({
                 isNatural89: level === 2,
                 resultNote: null,
                 winningCards: sampleCards,
+              });
+            }}
+            onPreviewCharacter={(multiplier) => {
+              const kind =
+                multiplier === 3 ? 'god_of_gamblers' : 'god_of_wealth';
+              setVictoryPayload(null);
+              setCharacterEvent({
+                roundKey: `preview-char-${multiplier}x-${Date.now()}`,
+                kind,
+                multiplier,
+                winnerId: humanPlayer.id,
+                winnerName: humanPlayer.name,
+                delta: multiplier === 3 ? 300 : 100,
+                handLabel:
+                  multiplier === 3 ? '3× Trips Showcase' : '2× Suit Showcase',
+                durationMs: CHARACTER_CELEBRATION_DURATIONS[kind],
+                holdsSettlement: true,
               });
             }}
           />
@@ -1178,8 +1224,18 @@ export const GameTable: React.FC<GameTableProps> = ({
               </div>
             </section>
 
+            {/* 3D Multiplier Character Celebration (2× God of Wealth / 3× God of Gamblers / Mini AI / Banker Loss Vignette) */}
+            {characterEvent && (
+              <MultiplierCharacterOverlay
+                key={characterEvent.roundKey}
+                event={characterEvent}
+                onTableShake={triggerSlamShake}
+                onComplete={() => setCharacterEvent(null)}
+              />
+            )}
+
             {/* Multi-Level Winning Celebration (Levels 1–3) */}
-            {victoryPayload && (
+            {victoryPayload && !characterEvent?.holdsSettlement && (
               <VictoryCelebration
                 key={victoryPayload.roundKey}
                 payload={victoryPayload}
