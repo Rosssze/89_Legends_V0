@@ -7,10 +7,29 @@ import { WelcomeScreen } from './components/WelcomeScreen';
 import { GameTable } from './components/GameTable';
 import { OnlineRoom } from './components/OnlineRoom';
 
+import {
+  DEFAULT_STARTING_BANKROLL,
+  clampStartingBankroll,
+} from './game/rules89';
+
+const STARTING_BANKROLL_STORAGE_KEY = '89legends_starting_bankroll';
+
+function readSavedStartingBankroll(): number {
+  if (typeof window === 'undefined') return DEFAULT_STARTING_BANKROLL;
+  try {
+    const raw = window.localStorage.getItem(STARTING_BANKROLL_STORAGE_KEY);
+    if (!raw) return DEFAULT_STARTING_BANKROLL;
+    return clampStartingBankroll(Number(raw));
+  } catch {
+    return DEFAULT_STARTING_BANKROLL;
+  }
+}
+
 const DEFAULT_CONFIG: GameConfig = {
   playerName: 'Player 1',
   totalPlayers: 4,
   humanRole: 'player',
+  startingBankroll: DEFAULT_STARTING_BANKROLL,
 };
 
 function readInitialRoomCodeFromUrl(): string {
@@ -21,7 +40,10 @@ function readInitialRoomCodeFromUrl(): string {
 
 export function App() {
   const [view, setView] = useState<'welcome' | 'solo' | 'online'>('welcome');
-  const [config, setConfig] = useState<GameConfig>(DEFAULT_CONFIG);
+  const [config, setConfig] = useState<GameConfig>(() => ({
+    ...DEFAULT_CONFIG,
+    startingBankroll: readSavedStartingBankroll(),
+  }));
   const [initialRoomCode] = useState<string>(() => readInitialRoomCodeFromUrl());
   const [onlineSession, setOnlineSession] = useState<{
     room: MultiplayerRoomState;

@@ -11,11 +11,12 @@ import type {
 } from '../types/multiplayer';
 import {
   CHIP_PRESETS,
-  MAX_BET,
   MIN_BET,
-  clampBet,
+  clampBetForCash,
   evaluateHand,
   formatMoney,
+  formatSettlementBreakdown,
+  getMaxSafeBet,
 } from '../game/rules89';
 import { getSocket } from '../network/socketClient';
 import { soundEngine } from '../audio/soundEngine';
@@ -101,6 +102,26 @@ function toSeatPlayer(mp: MultiplayerPlayer, isMe: boolean): Player {
   };
 }
 
+const MULTIPLIER_NOTICE_KEY = '89legends_multiplier_notice_seen';
+
+function hasSeenMultiplierNotice(): boolean {
+  try {
+    return typeof window !== 'undefined' && window.localStorage.getItem(MULTIPLIER_NOTICE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function markMultiplierNoticeSeen(): void {
+  try {
+    if (typeof window !== 'undefined') {
+      window.localStorage.setItem(MULTIPLIER_NOTICE_KEY, '1');
+    }
+  } catch {
+    // Ignore storage restrictions
+  }
+}
+
 export const OnlineRoom: React.FC<OnlineRoomProps> = ({
   initialRoom,
   mySocketId,
@@ -113,6 +134,7 @@ export const OnlineRoom: React.FC<OnlineRoomProps> = ({
   const [room, setRoom] = useState<MultiplayerRoomState>(initialRoom);
   const [showRules, setShowRules] = useState(false);
   const [showSummary, setShowSummary] = useState(false);
+  const [showMultiplierNotice, setShowMultiplierNotice] = useState(false);
   const [copied, setCopied] = useState(false);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [reactions, setReactions] = useState<ReactionEvent[]>([]);
@@ -135,6 +157,7 @@ export const OnlineRoom: React.FC<OnlineRoomProps> = ({
   const seenReactionIdsRef = useRef<Set<string>>(new Set());
   const reactionTimersRef = useRef<number[]>([]);
   const throwEffectsEnabledRef = useRef<boolean>(throwEffectsEnabled);
+  const pendingLockBetAmountRef = useRef<number | null>(null);
 
   useEffect(() => {
     throwEffectsEnabledRef.current = throwEffectsEnabled;
@@ -608,6 +631,20 @@ export const OnlineRoom: React.FC<OnlineRoomProps> = ({
                   joins this exact live table.
                 </p>
 
+                <div
+                  className="lobby-bankroll-pill"
+                  data-testid="lobby-starting-bankroll"
+                >
+                  <span>
+                    💰 Starting bankroll: {formatMoney(room.startingBankroll)} · 開局本金
+                  </span>
+                  {room.startingBankroll <= 500 && (
+                    <span className="lobby-bankroll-pill__warn">
+                      ⚠ Low bankroll — a 3x multiplier loss can end the game quickly!
+                    </span>
+                  )}
+                </div>
+
                 <div className="lobby-roster-head">
                   <span>Seats ({room.players.length} / 10)</span>
                   {isHost && room.players.length < 10 && (
@@ -751,6 +788,49 @@ export const OnlineRoom: React.FC<OnlineRoomProps> = ({
 
   // ================= LIVE MULTIPLAYER TABLE =================
   const mySeatPlayer = me ? toSeatPlayer(me, true) : null;
+  const maxSafeBet = getMaxSafeBet(me?.score ?? 0);
+  const settlementBreakdown =
+    room.phase === 'showdown' && reveal.showPayouts && mySeatPlayer
+      ? formatSettlementBreakdown(
+          mySeatPlayer,
+          room.players[room.bankerIndex]?.hand ?? [],
+        )
+      : null;
+
+  const handleEmitSetBet = (amount: number) => {
+    if (!me) return;
+    const clamped = clampBetForCash(amount, me.score);
+    soundEngine.playChipClick();
+    getSocket().emit('set_bet', { amount: clamped });
+    if (!hasSeenMultiplierNotice()) {
+      pendingLockBetAmountRef.current = null;
+      setShowMultiplierNotice(true);
+    }
+  };
+
+  const handleEmitLockBet = () => {
+    if (!me) return;
+    const clamped = clampBetForCash(me.bet, me.score);
+    if (!hasSeenMultiplierNotice()) {
+      soundEngine.playButtonClick();
+      pendingLockBetAmountRef.current = clamped;
+      setShowMultiplierNotice(true);
+      return;
+    }
+    soundEngine.playChipClick();
+    getSocket().emit('lock_bet', { amount: clamped });
+  };
+
+  const handleAcknowledgeMultiplierNotice = () => {
+    soundEngine.playButtonClick();
+    markMultiplierNoticeSeen();
+    setShowMultiplierNotice(false);
+    if (pendingLockBetAmountRef.current !== null) {
+      const amount = pendingLockBetAmountRef.current;
+      pendingLockBetAmountRef.current = null;
+      getSocket().emit('lock_bet', { amount });
+    }
+  };
 
   return (
     <div className="casino-room">
@@ -994,6 +1074,17 @@ export const OnlineRoom: React.FC<OnlineRoomProps> = ({
                             : room.statusMessage}
                   </div>
 
+                  {settlementBreakdown && mySeatPlayer && (
+                    <div
+                      className={`settlement-breakdown-pill settlement-breakdown-pill--${
+                        mySeatPlayer.lastOutcome ?? 'tie'
+                      }`}
+                      data-testid="settlement-breakdown"
+                    >
+                      {settlementBreakdown}
+                    </div>
+                  )}
+
                   {/* Multiplayer Betting Panel */}
                   {room.phase === 'betting' && me && (
                     <div className="betting-panel" data-testid="betting-panel">
@@ -1005,13 +1096,11 @@ export const OnlineRoom: React.FC<OnlineRoomProps> = ({
                                 key={chip}
                                 id={`chip-${chip}`}
                                 type="button"
+                                disabled={chip > maxSafeBet}
                                 className={`casino-chip casino-chip--${chip} ${
                                   me.bet === chip ? 'casino-chip--selected' : ''
                                 }`}
-                                onClick={() => {
-                                  soundEngine.playChipClick();
-                                  getSocket().emit('set_bet', { amount: chip });
-                                }}
+                                onClick={() => handleEmitSetBet(chip)}
                               >
                                 ${chip}
                               </button>
@@ -1023,13 +1112,8 @@ export const OnlineRoom: React.FC<OnlineRoomProps> = ({
                               id="bet-minus-btn"
                               type="button"
                               className="bet-step-btn"
-                              disabled={me.bet <= MIN_BET}
-                              onClick={() => {
-                                soundEngine.playChipClick();
-                                getSocket().emit('set_bet', {
-                                  amount: clampBet(me.bet - 5),
-                                });
-                              }}
+                              disabled={me.bet <= MIN_BET || maxSafeBet < MIN_BET}
+                              onClick={() => handleEmitSetBet(me.bet - 5)}
                             >
                               −$5
                             </button>
@@ -1038,13 +1122,12 @@ export const OnlineRoom: React.FC<OnlineRoomProps> = ({
                               id="bet-slider"
                               type="range"
                               min={MIN_BET}
-                              max={MAX_BET}
+                              max={Math.max(MIN_BET, maxSafeBet)}
                               step={5}
-                              value={me.bet}
+                              disabled={maxSafeBet < MIN_BET}
+                              value={Math.min(me.bet, Math.max(MIN_BET, maxSafeBet))}
                               onChange={(e) =>
-                                getSocket().emit('set_bet', {
-                                  amount: clampBet(Number(e.target.value)),
-                                })
+                                handleEmitSetBet(Number(e.target.value))
                               }
                               className="bet-slider"
                             />
@@ -1053,27 +1136,60 @@ export const OnlineRoom: React.FC<OnlineRoomProps> = ({
                               id="bet-plus-btn"
                               type="button"
                               className="bet-step-btn"
-                              disabled={me.bet >= MAX_BET}
-                              onClick={() => {
-                                soundEngine.playChipClick();
-                                getSocket().emit('set_bet', {
-                                  amount: clampBet(me.bet + 5),
-                                });
-                              }}
+                              disabled={me.bet >= maxSafeBet}
+                              onClick={() => handleEmitSetBet(me.bet + 5)}
                             >
                               +$5
                             </button>
 
-                            <span className="bet-current-readout">
+                            <span
+                              className="bet-current-readout"
+                              data-testid="current-bet-readout"
+                            >
                               {formatMoney(me.bet)}
                             </span>
+                          </div>
+
+                          <div
+                            className="bet-risk-summary"
+                            data-testid="bet-risk-summary"
+                          >
+                            <div className="bet-risk-summary__line">
+                              <span className="bet-risk-summary__win">
+                                Max win +{formatMoney(me.bet * 3)}
+                              </span>
+                              <span aria-hidden="true">·</span>
+                              <span className="bet-risk-summary__loss">
+                                Max loss -{formatMoney(me.bet * 3)}
+                              </span>
+                            </div>
+                            <div className="bet-risk-summary__line bet-risk-summary__line--zh">
+                              <span>
+                                最多贏 +{formatMoney(me.bet * 3)} · 最多輸 -
+                                {formatMoney(me.bet * 3)}
+                              </span>
+                            </div>
+                            <div className="bet-risk-summary__cap">
+                              Max bet: {formatMoney(maxSafeBet)} (⅓ of cash — prevents negative balance)
+                            </div>
+                            {room.startingBankroll <= 500 && (
+                              <div
+                                className="bet-risk-summary__loss"
+                                data-testid="bet-low-bankroll-warning"
+                              >
+                                ⚠ Low starting bankroll ({formatMoney(room.startingBankroll)}) — a 3x loss can end the game quickly!
+                              </div>
+                            )}
                           </div>
                         </>
                       )}
 
                       {betSecondsLeft !== null && !allBetsLocked && (
                         <div className="bet-timer-pill" data-testid="bet-timer-pill">
-                          ⏱ {betSecondsLeft}s left to place bet (auto-$25 at 0s)
+                          ⏱ {betSecondsLeft}s left to place bet
+                          {me.role === 'player'
+                            ? ` (locks ${formatMoney(me.bet)} at 0s)`
+                            : ' (auto-locks bets at 0s)'}
                         </div>
                       )}
 
@@ -1082,19 +1198,19 @@ export const OnlineRoom: React.FC<OnlineRoomProps> = ({
                           <button
                             id="lock-bet-btn"
                             type="button"
+                            disabled={maxSafeBet < MIN_BET}
                             className={
                               me.betLocked
                                 ? 'btn-secondary btn-action'
                                 : 'btn-gold btn-action'
                             }
-                            onClick={() => {
-                              soundEngine.playChipClick();
-                              getSocket().emit('lock_bet', { amount: me.bet });
-                            }}
+                            onClick={handleEmitLockBet}
                           >
-                            {me.betLocked
-                              ? `✓ Bet Locked (${formatMoney(me.bet)})`
-                              : `Lock Bet (${formatMoney(me.bet)})`}
+                            {maxSafeBet < MIN_BET
+                              ? 'Not enough cash to bet'
+                              : me.betLocked
+                                ? `✓ Bet Locked (${formatMoney(me.bet)})`
+                                : `Lock Bet (${formatMoney(me.bet)})`}
                           </button>
                         )}
 
@@ -1213,21 +1329,6 @@ export const OnlineRoom: React.FC<OnlineRoomProps> = ({
             {/* Your Seat (Bottom) */}
             {mySeatPlayer && (
               <section className="seat-zone seat-zone--player" aria-label="Your seat">
-                {room.phase !== 'betting' &&
-                  room.phase !== 'dealing' &&
-                  mySeatPlayer.hand.length >= 2 &&
-                  !cardSlam.bothInitialRevealed && (
-                    <div className="throw-hint-pill" data-testid="throw-hint-pill">
-                      <span>👆 Drag up or left to peel (or tap) · 慢慢捽開！</span>
-                    </div>
-                  )}
-
-                {cardSlam.thirdCardPhase === 'pending' && (
-                  <div className="throw-hint-pill" data-testid="throw-hint-pill">
-                    <span>👆 Drag slowly to peel 3rd card · 慢慢捽開第三隻牌！</span>
-                  </div>
-                )}
-
                 <div className="card-hand card-hand--player">
                   {mySeatPlayer.hand.length > 0 ? (
                     mySeatPlayer.hand.map((card, index) => {
@@ -1262,7 +1363,10 @@ export const OnlineRoom: React.FC<OnlineRoomProps> = ({
                         <div
                           key={card.id}
                           className="card-hand__slot"
-                          style={getPlayerFanStyle(index, mySeatPlayer.hand.length)}
+                          style={{
+                            ...getPlayerFanStyle(index, mySeatPlayer.hand.length),
+                            zIndex: isThrowable ? 35 + index : index + 1,
+                          }}
                           {...(isThrowable ? cardSlam.getCardPointerHandlers(index) : {})}
                         >
                           <PlayingCard
@@ -1307,6 +1411,55 @@ export const OnlineRoom: React.FC<OnlineRoomProps> = ({
                     </div>
                   )}
                 </div>
+
+                {room.phase !== 'betting' &&
+                  room.phase !== 'dealing' &&
+                  mySeatPlayer.hand.length >= 2 &&
+                  !cardSlam.bothInitialRevealed && (
+                    <div className="throw-hint-pill" data-testid="throw-hint-pill">
+                      <span>👆 Drag up or left to peel (or tap) · 慢慢捽開！</span>
+                      {cardSlam.autoRevealCountdown?.kind === 'initial' && (
+                        <div
+                          key={cardSlam.autoRevealCountdown.id}
+                          className="auto-reveal-bar"
+                          data-testid="auto-reveal-countdown"
+                          aria-label="Auto-reveal countdown"
+                        >
+                          <span
+                            className="auto-reveal-bar__fill"
+                            style={
+                              {
+                                '--auto-reveal-ms': `${cardSlam.autoRevealCountdown.durationMs}ms`,
+                              } as React.CSSProperties
+                            }
+                          />
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                {cardSlam.thirdCardPhase === 'pending' && (
+                  <div className="throw-hint-pill" data-testid="throw-hint-pill">
+                    <span>👆 Drag slowly to peel 3rd card · 慢慢捽開第三隻牌！</span>
+                    {cardSlam.autoRevealCountdown?.kind === 'third' && (
+                      <div
+                        key={cardSlam.autoRevealCountdown.id}
+                        className="auto-reveal-bar"
+                        data-testid="auto-reveal-countdown"
+                        aria-label="Auto-reveal countdown"
+                      >
+                        <span
+                          className="auto-reveal-bar__fill"
+                          style={
+                            {
+                              '--auto-reveal-ms': `${cardSlam.autoRevealCountdown.durationMs}ms`,
+                            } as React.CSSProperties
+                          }
+                        />
+                      </div>
+                    )}
+                  </div>
+                )}
 
               <PlayerBadge
                 player={mySeatPlayer}
@@ -1368,11 +1521,45 @@ export const OnlineRoom: React.FC<OnlineRoomProps> = ({
 
       {showRules && <RulesModal onClose={() => setShowRules(false)} />}
 
+      {showMultiplierNotice && (
+        <div
+          className="multiplier-notice-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="multiplier-notice-title"
+          data-testid="multiplier-notice-modal"
+        >
+          <div className="multiplier-notice-modal">
+            <span className="multiplier-notice-modal__badge">
+              ⚠ Multiplier Rule · 倍數提示
+            </span>
+            <h2 id="multiplier-notice-title" className="multiplier-notice-modal__title">
+              Multipliers — Win &amp; Lose
+            </h2>
+            <p className="multiplier-notice-modal__body">
+              Multipliers apply both ways — you can lose up to 3x your bet.
+            </p>
+            <p className="multiplier-notice-modal__zh">
+              倍數贏同輸都適用 — 如果莊家以 2倍／3倍 牌型勝出，你最多會輸 3 倍注碼。
+            </p>
+            <button
+              id="multiplier-notice-ok-btn"
+              type="button"
+              className="btn-gold multiplier-notice-modal__ok"
+              onClick={handleAcknowledgeMultiplierNotice}
+            >
+              OK
+            </button>
+          </div>
+        </div>
+      )}
+
       {showSummary && (
         <GameSummaryModal
           players={room.players.map((p) => toSeatPlayer(p, p.id === mySocketId))}
           myId={mySocketId}
           roundNumber={room.roundNumber}
+          startingBankroll={room.startingBankroll}
           roomCode={room.code}
           onStay={() => {
             soundEngine.playButtonClick();

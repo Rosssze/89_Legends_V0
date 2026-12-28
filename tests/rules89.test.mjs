@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {
   evaluateHand,
   compareBankerVsPlayer,
+  getMaxSafeBet,
+  clampBetForCash,
 } from '../server/gameEngine.mjs';
 
 const c = (rank, suit) => ({ id: `${rank}-${suit}`, rank, suit, faceUp: true });
@@ -51,4 +53,17 @@ test('compareBankerVsPlayer applies 3x multiplier when winner has 3 same-suit ca
   assert.equal(bankerWins.winner, 'banker');
   assert.equal(bankerWins.multiplier, 3);
   assert.equal(bankerWins.reason, 'Banker 9 (3× Suit)');
+});
+
+test('getMaxSafeBet and clampBetForCash cap bets at 1/3 of cash so a 3x loss never goes below $0', () => {
+  assert.equal(getMaxSafeBet(2000), 500); // capped at table MAX_BET ($500)
+  assert.equal(getMaxSafeBet(300), 100);
+  assert.equal(getMaxSafeBet(100), 30); // 30 * 3 = 90 <= 100
+  assert.equal(getMaxSafeBet(20), 5); // 5 * 3 = 15 <= 20
+  assert.equal(getMaxSafeBet(10), 0); // cannot cover a 3x loss on $5 min bet
+
+  assert.equal(clampBetForCash(250, 300), 100);
+  assert.equal(clampBetForCash(25, 100), 25);
+  assert.equal(clampBetForCash(500, 2000), 500);
+  assert.equal(clampBetForCash(25, 10), 0);
 });

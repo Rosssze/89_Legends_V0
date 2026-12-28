@@ -6,7 +6,7 @@ import { soundEngine } from '../audio/soundEngine';
 export type ThirdCardPhase = 'idle' | 'pending' | 'hovering' | 'slamming' | 'landed';
 export type PeelDirection = 'up' | 'left';
 
-const AUTO_REVEAL_MS = 5000;
+export const AUTO_REVEAL_IDLE_MS = 10_000;
 const PEEL_THRESHOLD = 0.6;
 const INITIAL_CARD_DRAG_PX = 145;
 const THIRD_CARD_DRAG_PX = 225;
@@ -21,6 +21,13 @@ function safeVibrate(pattern: number | number[]): void {
       // Ignore vibration restrictions on unsupported platforms
     }
   }
+}
+
+export interface AutoRevealCountdownInfo {
+  /** Unique key that restarts the CSS bar animation when a new idle timer begins */
+  id: string;
+  durationMs: number;
+  kind: 'initial' | 'third';
 }
 
 export interface PlayerCardSlamState {
@@ -44,6 +51,8 @@ export interface PlayerCardSlamState {
   peelDirection: PeelDirection;
   /** True briefly when released before 60% and springing back face-down */
   peelSpringBack: boolean;
+  /** Active idle 10-second auto-reveal countdown bar info (null once player touches card or reveals) */
+  autoRevealCountdown: AutoRevealCountdownInfo | null;
   /** Live upward drag offset in px (legacy/compatibility; 0 during peel) */
   activeDragIndex: number | null;
   dragOffsetY: number;
@@ -65,7 +74,9 @@ export interface PlayerCardSlamState {
  * - Release < 60%: card springs back face-down so the player can peel again.
  * - Release >= 60% (or fast flick / simple tap): card snaps fully open with the slam animation.
  * - 3rd card has heavier resistance & longer drag distance for maximum tension.
- * - 5-second safety auto-reveal timers guarantee the game never gets stuck (paused while actively dragging).
+ * - 10-second idle auto-reveal/auto-throw safety timer with subtle visual countdown bar.
+ * - Once the player touches/drags a card, auto-reveal for that card is cancelled completely
+ *   so they can peel as slowly as they like without interruption.
  */
 export function usePlayerCardSlam(
   phase: GamePhase | 'lobby',
@@ -84,9 +95,12 @@ export function usePlayerCardSlam(
   const [peelProgress, setPeelProgress] = useState<number>(0);
   const [peelDirection, setPeelDirection] = useState<PeelDirection>('up');
   const [peelSpringBack, setPeelSpringBack] = useState<boolean>(false);
+  const [autoRevealCountdown, setAutoRevealCountdown] =
+    useState<AutoRevealCountdownInfo | null>(null);
 
   const onSlamImpactRef = useRef(onSlamImpact);
   const revealedInitialRef = useRef<[boolean, boolean]>([false, false]);
+  const touchedCardsRef = useRef<[boolean, boolean, boolean]>([false, false, false]);
   const thirdCardPhaseRef = useRef<ThirdCardPhase>('idle');
   const isSpecialHandRef = useRef<boolean>(false);
 
@@ -168,6 +182,7 @@ export function usePlayerCardSlam(
       window.clearTimeout(autoInitialTimerRef.current);
       autoInitialTimerRef.current = null;
     }
+    setAutoRevealCountdown((curr) => (curr?.kind === 'initial' ? null : curr));
   }, []);
 
   const clearAutoThirdTimer = useCallback(() => {
@@ -175,16 +190,23 @@ export function usePlayerCardSlam(
       window.clearTimeout(autoThirdTimerRef.current);
       autoThirdTimerRef.current = null;
     }
+    setAutoRevealCountdown((curr) => (curr?.kind === 'third' ? null : curr));
   }, []);
 
   const clearAllTimers = useCallback(() => {
     stopPeelRaf();
     clearSpringTimer();
-    clearAutoInitialTimer();
-    clearAutoThirdTimer();
+    if (autoInitialTimerRef.current !== null) {
+      window.clearTimeout(autoInitialTimerRef.current);
+      autoInitialTimerRef.current = null;
+    }
+    if (autoThirdTimerRef.current !== null) {
+      window.clearTimeout(autoThirdTimerRef.current);
+      autoThirdTimerRef.current = null;
+    }
     timersRef.current.forEach((id) => window.clearTimeout(id));
     timersRef.current = [];
-  }, [stopPeelRaf, clearSpringTimer, clearAutoInitialTimer, clearAutoThirdTimer]);
+  }, [stopPeelRaf, clearSpringTimer]);
 
   useEffect(() => () => clearAllTimers(), [clearAllTimers]);
 
@@ -260,7 +282,6 @@ export function usePlayerCardSlam(
       setThirdSlamStyle(style);
 
       if (fromPeel) {
-        // Player already built slow tension via heavy peel -> snap right into slam!
         soundEngine.playCardSnap();
         safeVibrate([20, 25, 40]);
         thirdCardPhaseRef.current = 'slamming';
@@ -280,7 +301,7 @@ export function usePlayerCardSlam(
         return;
       }
 
-      // Tap or 5s auto-reveal: dramatic hover face-down -> slam down
+      // Tap or 10s auto-reveal: dramatic hover face-down -> slam down
       thirdCardPhaseRef.current = 'hovering';
       setThirdCardPhase('hovering');
 
@@ -304,45 +325,77 @@ export function usePlayerCardSlam(
     [clearAutoThirdTimer, resetPeelVisuals],
   );
 
-  const scheduleAutoInitialReveal = useCallback(() => {
-    clearAutoInitialTimer();
-    if (revealedInitialRef.current[0] && revealedInitialRef.current[1]) return;
+  const scheduleAutoInitialReveal = useCallback(
+    (round: number) => {
+      clearAutoInitialTimer();
+      const [r0, r1] = revealedInitialRef.current;
+      const [t0, t1] = touchedCardsRef.current;
+      const eligible0 = !r0 && !t0;
+      const eligible1 = !r1 && !t1;
+      if (!eligible0 && !eligible1) return;
 
-    autoInitialTimerRef.current = window.setTimeout(() => {
-      autoInitialTimerRef.current = null;
-      if (dragRef.current.active && dragRef.current.cardIndex < 2) {
-        // User is actively peeling right now — don't yank the card away
-        return;
-      }
-      const [firstRevealed, secondRevealed] = revealedInitialRef.current;
+      const showBarT = window.setTimeout(() => {
+        if (autoInitialTimerRef.current === null) return;
+        setAutoRevealCountdown({
+          id: `init-r${round}-${Date.now()}`,
+          durationMs: AUTO_REVEAL_IDLE_MS,
+          kind: 'initial',
+        });
+      }, 0);
+      timersRef.current.push(showBarT);
 
-      if (!firstRevealed && !secondRevealed) {
-        revealSingleInitialCard(0, false, false);
-        const secondT = window.setTimeout(() => {
+      autoInitialTimerRef.current = window.setTimeout(() => {
+        autoInitialTimerRef.current = null;
+        setAutoRevealCountdown((curr) => (curr?.kind === 'initial' ? null : curr));
+
+        // Only auto-reveal cards that the player has NOT touched/started peeling
+        const shouldReveal0 = !revealedInitialRef.current[0] && !touchedCardsRef.current[0];
+        const shouldReveal1 = !revealedInitialRef.current[1] && !touchedCardsRef.current[1];
+
+        if (shouldReveal0 && shouldReveal1) {
+          revealSingleInitialCard(0, false, false);
+          const secondT = window.setTimeout(() => {
+            if (!revealedInitialRef.current[1] && !touchedCardsRef.current[1]) {
+              revealSingleInitialCard(1, false, false);
+            }
+          }, 260);
+          timersRef.current.push(secondT);
+        } else if (shouldReveal0) {
+          revealSingleInitialCard(0, false, false);
+        } else if (shouldReveal1) {
           revealSingleInitialCard(1, false, false);
-        }, 260);
-        timersRef.current.push(secondT);
-      } else if (!firstRevealed) {
-        revealSingleInitialCard(0, false, false);
-      } else if (!secondRevealed) {
-        revealSingleInitialCard(1, false, false);
-      }
-    }, AUTO_REVEAL_MS);
-  }, [clearAutoInitialTimer, revealSingleInitialCard]);
+        }
+      }, AUTO_REVEAL_IDLE_MS);
+    },
+    [clearAutoInitialTimer, revealSingleInitialCard],
+  );
 
-  const scheduleAutoThirdReveal = useCallback(() => {
-    clearAutoThirdTimer();
-    const curr = thirdCardPhaseRef.current;
-    if (curr !== 'pending' && curr !== 'idle') return;
+  const scheduleAutoThirdReveal = useCallback(
+    (round: number) => {
+      clearAutoThirdTimer();
+      if (touchedCardsRef.current[2]) return;
+      const curr = thirdCardPhaseRef.current;
+      if (curr !== 'pending' && curr !== 'idle') return;
 
-    autoThirdTimerRef.current = window.setTimeout(() => {
-      autoThirdTimerRef.current = null;
-      if (dragRef.current.active && dragRef.current.cardIndex === 2) {
-        return;
-      }
-      triggerThirdCardThrow(false, false);
-    }, AUTO_REVEAL_MS);
-  }, [clearAutoThirdTimer, triggerThirdCardThrow]);
+      const showBarT = window.setTimeout(() => {
+        if (autoThirdTimerRef.current === null) return;
+        setAutoRevealCountdown({
+          id: `third-r${round}-${Date.now()}`,
+          durationMs: AUTO_REVEAL_IDLE_MS,
+          kind: 'third',
+        });
+      }, 0);
+      timersRef.current.push(showBarT);
+
+      autoThirdTimerRef.current = window.setTimeout(() => {
+        autoThirdTimerRef.current = null;
+        setAutoRevealCountdown((c) => (c?.kind === 'third' ? null : c));
+        if (touchedCardsRef.current[2]) return;
+        triggerThirdCardThrow(false, false);
+      }, AUTO_REVEAL_IDLE_MS);
+    },
+    [clearAutoThirdTimer, triggerThirdCardThrow],
+  );
 
   // Reset per round when returning to betting/lobby or when hand is emptied
   const isResetPhase = phase === 'betting' || phase === 'lobby' || hand.length === 0;
@@ -352,6 +405,7 @@ export function usePlayerCardSlam(
     startedInitialRoundRef.current = 0;
     startedThirdRoundRef.current = 0;
     revealedInitialRef.current = [false, false];
+    touchedCardsRef.current = [false, false, false];
     thirdCardPhaseRef.current = 'idle';
     dragRef.current.active = false;
     dragRef.current.cardIndex = -1;
@@ -365,11 +419,12 @@ export function usePlayerCardSlam(
       setActivePeelIndex(null);
       setPeelProgress(0);
       setPeelSpringBack(false);
+      setAutoRevealCountdown(null);
     }, 0);
     return () => window.clearTimeout(t);
   }, [isResetPhase, clearAllTimers]);
 
-  // Initial 2 cards: start 5-second safety auto-reveal timer once dealing completes
+  // Initial 2 cards: start 10-second idle auto-reveal timer once dealing completes
   const initialCardsReady =
     hand.length >= 2 &&
     phase !== 'betting' &&
@@ -381,10 +436,10 @@ export function usePlayerCardSlam(
     if (startedInitialRoundRef.current === roundNumber) return;
 
     startedInitialRoundRef.current = roundNumber;
-    scheduleAutoInitialReveal();
+    scheduleAutoInitialReveal(roundNumber);
   }, [initialCardsReady, roundNumber, scheduleAutoInitialReveal]);
 
-  // 3rd card draw: hold face-down for peel/tap or auto-reveal after 5 seconds
+  // 3rd card draw: hold face-down for peel/tap or auto-reveal after 10 seconds if untouched
   const thirdCardReady =
     hand.length === 3 &&
     phase !== 'betting' &&
@@ -407,7 +462,7 @@ export function usePlayerCardSlam(
     }, 0);
     timersRef.current.push(showT);
 
-    scheduleAutoThirdReveal();
+    scheduleAutoThirdReveal(roundNumber);
   }, [thirdCardReady, roundNumber, clearAutoInitialTimer, scheduleAutoThirdReveal]);
 
   // Smooth friction-lag rAF loop while actively peeling
@@ -505,7 +560,9 @@ export function usePlayerCardSlam(
         return;
       }
 
-      // 3. Released before 60% -> spring back face-down with soft bounce
+      // 3. Released before 60% -> spring back face-down with soft bounce.
+      // Because the player has already touched/started peeling this card,
+      // auto-reveal stays permanently cancelled for this card so they can peel slowly!
       if (effectiveProgress > 0.04) {
         soundEngine.playPeelSpringBack();
       }
@@ -521,13 +578,6 @@ export function usePlayerCardSlam(
         setPeelSpringBack(false);
         d.cardIndex = -1;
       }, 330);
-
-      // Reschedule 5-second safety timer so the game never gets stuck
-      if (cardIndex < 2) {
-        scheduleAutoInitialReveal();
-      } else {
-        scheduleAutoThirdReveal();
-      }
     },
     [
       stopPeelRaf,
@@ -535,8 +585,6 @@ export function usePlayerCardSlam(
       clearSpringTimer,
       revealSingleInitialCard,
       triggerThirdCardThrow,
-      scheduleAutoInitialReveal,
-      scheduleAutoThirdReveal,
     ],
   );
 
@@ -552,11 +600,20 @@ export function usePlayerCardSlam(
         const isThirdReady = cardIndex === 2 && thirdCardPhase === 'pending';
         if (!isInitialReady && !isThirdReady) return;
 
-        // Pause auto-reveal timer while player is actively touching/peeling
-        if (cardIndex < 2) {
+        // Permanently mark this card as touched -> cancels auto-reveal for this card completely!
+        if (cardIndex === 0 || cardIndex === 1 || cardIndex === 2) {
+          touchedCardsRef.current[cardIndex] = true;
+        }
+        if (cardIndex === 2) {
+          clearAutoThirdTimer();
+        } else if (
+          (revealedInitialRef.current[0] || touchedCardsRef.current[0]) &&
+          (revealedInitialRef.current[1] || touchedCardsRef.current[1])
+        ) {
           clearAutoInitialTimer();
         } else {
-          clearAutoThirdTimer();
+          // Hide countdown bar while actively interacting with a card
+          setAutoRevealCountdown((curr) => (curr?.kind === 'initial' ? null : curr));
         }
         clearSpringTimer();
 
@@ -652,6 +709,7 @@ export function usePlayerCardSlam(
     peelProgress,
     peelDirection,
     peelSpringBack,
+    autoRevealCountdown,
     activeDragIndex: null,
     dragOffsetY: 0,
     isHoldingSettlement,

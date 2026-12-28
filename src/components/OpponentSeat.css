@@ -56,6 +56,8 @@
 }
 
 .opp-seat__header {
+  position: relative;
+  z-index: 6;
   width: 100%;
   display: flex;
   align-items: center;
@@ -68,6 +70,14 @@
   align-items: center;
   gap: 5px;
   min-width: 0;
+  flex: 1;
+}
+
+.opp-seat__meta-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
 }
 
 .opp-seat__avatar-wrap {
@@ -291,11 +301,16 @@
 
 /* Cards inside Opponent Seat */
 .opp-seat__cards {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  max-width: 100%;
   display: flex;
   align-items: center;
   justify-content: center;
   min-height: calc(var(--opp-card-w, 54px) * 1.4);
-  padding: 1px 2px;
+  padding: 2px 2px;
+  box-sizing: border-box;
 }
 
 .opp-seat__cards .playing-card {
@@ -303,6 +318,8 @@
 }
 
 .opp-seat__card-slot {
+  position: relative;
+  flex-shrink: 0;
   margin-left: calc(var(--opp-card-w, 54px) * -0.28);
 }
 
@@ -336,6 +353,8 @@
 
 /* Footer: Hand Label & Delta Pill */
 .opp-seat__footer {
+  position: relative;
+  z-index: 4;
   width: 100%;
   display: flex;
   align-items: center;
@@ -407,37 +426,185 @@
   .opp-seat {
     min-width: 0;
     width: 100%;
-    padding: 4px 5px;
+    max-width: 100%;
+    padding: 4px clamp(3px, 1vw, 6px);
     gap: 3px;
+    border-radius: 10px;
+    box-sizing: border-box;
+    overflow: hidden;
   }
 
   .opp-seat__header {
+    position: relative;
+    z-index: 8;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 2px;
+    min-height: 36px;
+    flex-shrink: 0;
+  }
+
+  .opp-seat__identity {
+    width: 100%;
+    min-width: 0;
     gap: 3px;
   }
 
+  .opp-seat__avatar {
+    width: clamp(16px, 4.4vw, 20px);
+    height: clamp(16px, 4.4vw, 20px);
+    font-size: clamp(0.54rem, 1.8vw, 0.64rem);
+  }
+
+  .avatar-throw-btn {
+    width: clamp(14px, 3.8vw, 17px);
+    height: clamp(14px, 3.8vw, 17px);
+    margin-left: -2px;
+    font-size: clamp(0.48rem, 1.5vw, 0.56rem);
+  }
+
+  .avatar-chat-btn {
+    width: clamp(14px, 3.8vw, 17px);
+    height: clamp(14px, 3.8vw, 17px);
+    margin-left: 1px;
+    font-size: clamp(0.46rem, 1.45vw, 0.54rem);
+  }
+
   .opp-seat__name {
-    font-size: 0.66rem;
-    max-width: 48px;
+    flex: 1 1 auto;
+    min-width: 0;
+    max-width: 100%;
+    font-size: clamp(0.64rem, 2.5vw, 0.78rem);
+    font-weight: 700;
+    line-height: 1.15;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
-  .opp-seat__score {
-    font-size: 0.68rem;
-    padding: 1px 4px;
-  }
-
-  .opp-seat__card-slot {
-    margin-left: calc(var(--opp-card-w, 34px) * -0.18);
+  .opp-seat__meta-row {
+    width: 100%;
+    min-width: 0;
+    min-height: 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: nowrap;
+    gap: 2px;
   }
 
   .role-chip {
-    font-size: 0.54rem;
-    padding: 1px 4px;
+    font-size: clamp(0.46rem, 1.45vw, 0.56rem);
+    padding: 1px clamp(3px, 0.8vw, 5px);
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .opp-seat__meta-row .streak-pill {
+    font-size: clamp(0.48rem, 1.5vw, 0.58rem);
+    padding: 0 3px;
+    flex-shrink: 0;
+  }
+
+  .opp-seat__score {
+    font-size: clamp(0.56rem, 2vw, 0.72rem);
+    padding: 1px clamp(3px, 0.9vw, 5px);
+    white-space: nowrap;
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    margin-left: auto;
+    flex-shrink: 1;
+  }
+
+  /* Fixed reserved card box height so seat never shifts when 3rd card arrives */
+  .opp-seat__cards {
+    position: relative;
+    z-index: 2;
+    width: 100%;
+    max-width: 100%;
+    height: calc(var(--opp-card-w, 26px) * 1.44 + 4px);
+    min-height: calc(var(--opp-card-w, 26px) * 1.44 + 4px);
+    flex-shrink: 0;
+    overflow: hidden;
+    padding: 2px 0;
+  }
+
+  .opp-seat__card-slot {
+    margin-left: calc(var(--opp-card-w, 26px) * -0.2);
+  }
+
+  /* Compact overlapping fan layout for 3 cards in portrait */
+  .opp-seat__cards--three .opp-seat__card-slot {
+    margin-left: calc(var(--opp-card-w, 26px) * -0.34);
+  }
+
+  .opp-seat__cards--three .opp-seat__card-slot:first-child {
+    margin-left: 0;
+    transform: rotate(-6deg) translateY(1px);
+  }
+
+  .opp-seat__cards--three .opp-seat__card-slot:nth-child(2) {
+    transform: rotate(0deg) translateY(-1px);
+  }
+
+  .opp-seat__cards--three .opp-seat__card-slot:nth-child(3) {
+    transform: rotate(6deg) translateY(1px);
+  }
+
+  .opp-seat__cards .playing-card--slam-normal,
+  .opp-seat__cards .playing-card--slam-dramatic {
+    z-index: 3;
+    animation-name: oppCardSlamMobile;
+  }
+
+  .opp-seat__cards .playing-card--heartbeat {
+    animation-name: oppCardHeartbeatMobile;
+  }
+
+  .opp-seat__bet-waiting {
+    font-size: clamp(0.56rem, 1.9vw, 0.68rem);
+    padding: 2px 6px;
+    white-space: nowrap;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .hand-pill,
-  .delta-pill {
-    font-size: 0.6rem;
-    padding: 1px 5px;
+  .delta-pill,
+  .bet-pill {
+    font-size: clamp(0.52rem, 1.7vw, 0.62rem);
+    padding: 1px clamp(3px, 1vw, 5px);
+  }
+
+  .opp-seat__footer {
+    gap: 2px 3px;
+    min-height: 18px;
+    flex-shrink: 0;
+  }
+}
+
+@keyframes oppCardSlamMobile {
+  0% {
+    transform: translate3d(0, -10px, 0) scale(1.16) rotate(-5deg);
+  }
+  55% {
+    transform: translate3d(0, 1px, 0) scale(1.03) rotate(0deg);
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scale(1) rotate(0deg);
+  }
+}
+
+@keyframes oppCardHeartbeatMobile {
+  0%, 100% {
+    transform: translateY(-2px) scale(1);
+  }
+  50% {
+    transform: translateY(-4px) scale(1.05);
   }
 }
 

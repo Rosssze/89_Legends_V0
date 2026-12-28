@@ -9,17 +9,19 @@ import type {
 import {
   CHIP_PRESETS,
   DEFAULT_BET,
-  MAX_BET,
   MIN_BET,
   beginDealingPhase,
   buildInitialDealOrder,
-  clampBet,
+  clampBetForCash,
+  clampStartingBankroll,
   createBettingState,
   createInitialPlayers,
   dealCardToSeat,
   evaluateHand,
   finishInitialDeal,
   formatMoney,
+  formatSettlementBreakdown,
+  getMaxSafeBet,
   performDrawThirdCard,
   performStand,
   rotateBankerPlayers,
@@ -89,6 +91,26 @@ function getOpponentDensityTier(oppCount: number): string {
   return 'many';
 }
 
+const MULTIPLIER_NOTICE_KEY = '89legends_multiplier_notice_seen';
+
+function hasSeenMultiplierNotice(): boolean {
+  try {
+    return typeof window !== 'undefined' && window.localStorage.getItem(MULTIPLIER_NOTICE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function markMultiplierNoticeSeen(): void {
+  try {
+    if (typeof window !== 'undefined') {
+      window.localStorage.setItem(MULTIPLIER_NOTICE_KEY, '1');
+    }
+  } catch {
+    // Ignore storage restrictions
+  }
+}
+
 export const GameTable: React.FC<GameTableProps> = ({
   config,
   isMuted,
@@ -97,8 +119,9 @@ export const GameTable: React.FC<GameTableProps> = ({
   onToggleThrowEffects,
   onReturnToWelcome,
 }) => {
+  const startingBankroll = clampStartingBankroll(config.startingBankroll);
   const [table, setTable] = useState<TableState>(() =>
-    createBettingState(createInitialPlayers(config), 1, true)
+    createBettingState(createInitialPlayers(config), 1, true, startingBankroll)
   );
   const [dealSession, setDealSession] = useState(0);
   const [betSecondsLeft, setBetSecondsLeft] = useState(15);
@@ -116,6 +139,7 @@ export const GameTable: React.FC<GameTableProps> = ({
   const [bankerRoundCount, setBankerRoundCount] = useState<number>(1);
   const [showRules, setShowRules] = useState(false);
   const [showSummary, setShowSummary] = useState(false);
+  const [showMultiplierNotice, setShowMultiplierNotice] = useState(false);
   const [reactions, setReactions] = useState<ReactionEvent[]>([]);
   const [tableImpactKind, setTableImpactKind] = useState<ReactionKind | null>(null);
   const [tableSlamKind, setTableSlamKind] = useState<'normal' | 'dramatic' | null>(null);
@@ -136,6 +160,7 @@ export const GameTable: React.FC<GameTableProps> = ({
   const reactionTimersRef = useRef<number[]>([]);
   const lastShowdownRoundRef = useRef<number>(0);
   const bankerIndexRef = useRef<number>(table.bankerIndex);
+  const pendingDealAfterNoticeRef = useRef<boolean>(false);
 
   useEffect(() => {
     bankerIndexRef.current = table.bankerIndex;
@@ -315,6 +340,7 @@ export const GameTable: React.FC<GameTableProps> = ({
   const isAnyModalOpen =
     showRules ||
     showSummary ||
+    showMultiplierNotice ||
     Boolean(privateChat.activeTarget) ||
     throwMenuOpen ||
     bankerPopoverOpen ||
@@ -336,12 +362,15 @@ export const GameTable: React.FC<GameTableProps> = ({
       setBetSecondsLeft((prev) => {
         if (prev <= 1) {
           window.clearInterval(interval);
-          // Keep the player's previously set bet and start dealing when 15 seconds run out
+          // Keep the player's previously set bet (capped at 1/3 cash) and start dealing when 15 seconds run out
           soundEngine.playChipClick();
           setTable((curr) => {
             if (curr.phase !== 'betting') return curr;
             const currentHuman = curr.players[0];
-            const keptBet = clampBet(currentHuman?.bet || DEFAULT_BET);
+            const keptBet = clampBetForCash(
+              currentHuman?.bet || DEFAULT_BET,
+              currentHuman?.score ?? 0,
+            );
             const withKeptBet: TableState = {
               ...curr,
               players: curr.players.map((p, idx) =>
@@ -494,9 +523,17 @@ export const GameTable: React.FC<GameTableProps> = ({
     }
   }, [table.phase, table.roundNumber, table.players, reveal.showPayouts]);
 
+  const executeDealCards = () => {
+    soundEngine.playButtonClick();
+    lastShowdownRoundRef.current = 0;
+    setTable((prev) => beginDealingPhase(prev));
+    setDealSession((prev) => prev + 1);
+  };
+
   const handleSetBet = (amount: number) => {
     if (table.phase !== 'betting') return;
-    const clamped = clampBet(amount);
+    const cash = table.players[0]?.score ?? 0;
+    const clamped = clampBetForCash(amount, cash);
     soundEngine.playChipClick();
     setTable((prev) => ({
       ...prev,
@@ -504,15 +541,32 @@ export const GameTable: React.FC<GameTableProps> = ({
         idx === 0 ? { ...p, bet: clamped } : p
       ),
     }));
+    if (!hasSeenMultiplierNotice()) {
+      pendingDealAfterNoticeRef.current = false;
+      setShowMultiplierNotice(true);
+    }
   };
 
   const handleDealCards = () => {
     if (table.phase !== 'betting') return;
     if (currentHumanRole === 'banker' && !aiBetsReady) return;
+    if (currentHumanRole === 'player' && !hasSeenMultiplierNotice()) {
+      soundEngine.playButtonClick();
+      pendingDealAfterNoticeRef.current = true;
+      setShowMultiplierNotice(true);
+      return;
+    }
+    executeDealCards();
+  };
+
+  const handleAcknowledgeMultiplierNotice = () => {
     soundEngine.playButtonClick();
-    lastShowdownRoundRef.current = 0;
-    setTable((prev) => beginDealingPhase(prev));
-    setDealSession((prev) => prev + 1);
+    markMultiplierNoticeSeen();
+    setShowMultiplierNotice(false);
+    if (pendingDealAfterNoticeRef.current) {
+      pendingDealAfterNoticeRef.current = false;
+      executeDealCards();
+    }
   };
 
   const triggerActionLock = () => {
@@ -591,7 +645,9 @@ export const GameTable: React.FC<GameTableProps> = ({
     setBankerRoundCount(1);
     privateChat.clearAllChats();
     setAiBetsReady(config.humanRole !== 'banker');
-    setTable(createBettingState(createInitialPlayers(config), 1, true));
+    setTable(
+      createBettingState(createInitialPlayers(config), 1, true, startingBankroll)
+    );
   };
 
   const humanPlayer = table.players[0];
@@ -617,6 +673,13 @@ export const GameTable: React.FC<GameTableProps> = ({
     () => table.players.reduce((sum, p) => sum + p.bet, 0),
     [table.players]
   );
+
+  const maxSafeBet = getMaxSafeBet(humanPlayer.score);
+  const settlementBreakdown = useMemo(() => {
+    if (table.phase !== 'showdown' || !reveal.showPayouts) return null;
+    const bankerHand = table.players[table.bankerIndex]?.hand ?? [];
+    return formatSettlementBreakdown(humanPlayer, bankerHand);
+  }, [table.phase, reveal.showPayouts, table.players, table.bankerIndex, humanPlayer]);
 
   const winStreaks = useWinStreaks(table.roundNumber, table.phase, table.players);
 
@@ -899,7 +962,18 @@ export const GameTable: React.FC<GameTableProps> = ({
                             : table.statusMessage}
                   </div>
 
-                  {/* Pre-Round Betting Panel ($5 – $500) */}
+                  {settlementBreakdown && (
+                    <div
+                      className={`settlement-breakdown-pill settlement-breakdown-pill--${
+                        humanPlayer.lastOutcome ?? 'tie'
+                      }`}
+                      data-testid="settlement-breakdown"
+                    >
+                      {settlementBreakdown}
+                    </div>
+                  )}
+
+                  {/* Pre-Round Betting Panel ($5 – $500, max ⅓ of cash) */}
                   {table.phase === 'betting' && (
                     <div className="betting-panel" data-testid="betting-panel">
                       {humanPlayer.role === 'player' && (
@@ -910,6 +984,7 @@ export const GameTable: React.FC<GameTableProps> = ({
                                 key={chip}
                                 id={`chip-${chip}`}
                                 type="button"
+                                disabled={chip > maxSafeBet}
                                 className={`casino-chip casino-chip--${chip} ${
                                   humanPlayer.bet === chip
                                     ? 'casino-chip--selected'
@@ -928,7 +1003,7 @@ export const GameTable: React.FC<GameTableProps> = ({
                               type="button"
                               className="bet-step-btn"
                               onClick={() => handleSetBet(humanPlayer.bet - 5)}
-                              disabled={humanPlayer.bet <= MIN_BET}
+                              disabled={humanPlayer.bet <= MIN_BET || maxSafeBet < MIN_BET}
                               aria-label="Decrease bet by $5"
                             >
                               −$5
@@ -938,14 +1013,15 @@ export const GameTable: React.FC<GameTableProps> = ({
                               id="bet-slider"
                               type="range"
                               min={MIN_BET}
-                              max={MAX_BET}
+                              max={Math.max(MIN_BET, maxSafeBet)}
                               step={5}
-                              value={humanPlayer.bet}
+                              disabled={maxSafeBet < MIN_BET}
+                              value={Math.min(humanPlayer.bet, Math.max(MIN_BET, maxSafeBet))}
                               onChange={(e) =>
                                 handleSetBet(Number(e.target.value))
                               }
                               className="bet-slider"
-                              aria-label="Bet amount from $5 to $500"
+                              aria-label={`Bet amount from $${MIN_BET} to $${maxSafeBet}`}
                             />
 
                             <button
@@ -953,7 +1029,7 @@ export const GameTable: React.FC<GameTableProps> = ({
                               type="button"
                               className="bet-step-btn"
                               onClick={() => handleSetBet(humanPlayer.bet + 5)}
-                              disabled={humanPlayer.bet >= MAX_BET}
+                              disabled={humanPlayer.bet >= maxSafeBet}
                               aria-label="Increase bet by $5"
                             >
                               +$5
@@ -965,6 +1041,38 @@ export const GameTable: React.FC<GameTableProps> = ({
                             >
                               {formatMoney(humanPlayer.bet)}
                             </span>
+                          </div>
+
+                          <div
+                            className="bet-risk-summary"
+                            data-testid="bet-risk-summary"
+                          >
+                            <div className="bet-risk-summary__line">
+                              <span className="bet-risk-summary__win">
+                                Max win +{formatMoney(humanPlayer.bet * 3)}
+                              </span>
+                              <span aria-hidden="true">·</span>
+                              <span className="bet-risk-summary__loss">
+                                Max loss -{formatMoney(humanPlayer.bet * 3)}
+                              </span>
+                            </div>
+                            <div className="bet-risk-summary__line bet-risk-summary__line--zh">
+                              <span>
+                                最多贏 +{formatMoney(humanPlayer.bet * 3)} · 最多輸 -
+                                {formatMoney(humanPlayer.bet * 3)}
+                              </span>
+                            </div>
+                            <div className="bet-risk-summary__cap">
+                              Max bet: {formatMoney(maxSafeBet)} (⅓ of cash — prevents negative balance)
+                            </div>
+                            {startingBankroll <= 500 && (
+                              <div
+                                className="bet-risk-summary__loss"
+                                data-testid="bet-low-bankroll-warning"
+                              >
+                                ⚠ Low starting bankroll ({formatMoney(startingBankroll)}) — a 3x loss can end the game quickly!
+                              </div>
+                            )}
                           </div>
                         </>
                       )}
@@ -984,12 +1092,15 @@ export const GameTable: React.FC<GameTableProps> = ({
                           type="button"
                           className="btn-gold btn-action"
                           disabled={
-                            humanPlayer.role === 'banker' && !aiBetsReady
+                            (humanPlayer.role === 'banker' && !aiBetsReady) ||
+                            (humanPlayer.role === 'player' && maxSafeBet < MIN_BET)
                           }
                           onClick={handleDealCards}
                         >
                           {humanPlayer.role === 'player'
-                            ? `Deal Cards (${formatMoney(humanPlayer.bet)})`
+                            ? maxSafeBet < MIN_BET
+                              ? 'Not enough cash to bet'
+                              : `Deal Cards (${formatMoney(humanPlayer.bet)})`
                             : aiBetsReady
                               ? 'Deal Cards'
                               : 'Waiting for players to bet…'}
@@ -1081,21 +1192,6 @@ export const GameTable: React.FC<GameTableProps> = ({
 
             {/* Human Player Area (Bottom) */}
             <section className="seat-zone seat-zone--player" aria-label="Your seat">
-              {table.phase !== 'betting' &&
-                table.phase !== 'dealing' &&
-                humanPlayer.hand.length >= 2 &&
-                !cardSlam.bothInitialRevealed && (
-                  <div className="throw-hint-pill" data-testid="throw-hint-pill">
-                    <span>👆 Drag up or left to peel (or tap) · 慢慢捽開！</span>
-                  </div>
-                )}
-
-              {cardSlam.thirdCardPhase === 'pending' && (
-                <div className="throw-hint-pill" data-testid="throw-hint-pill">
-                  <span>👆 Drag slowly to peel 3rd card · 慢慢捽開第三隻牌！</span>
-                </div>
-              )}
-
               <div className="card-hand card-hand--player">
                 {humanPlayer.hand.length > 0 ? (
                   humanPlayer.hand.map((card, index) => {
@@ -1130,7 +1226,10 @@ export const GameTable: React.FC<GameTableProps> = ({
                       <div
                         key={card.id}
                         className="card-hand__slot"
-                        style={getPlayerFanStyle(index, humanPlayer.hand.length)}
+                        style={{
+                          ...getPlayerFanStyle(index, humanPlayer.hand.length),
+                          zIndex: isThrowable ? 35 + index : index + 1,
+                        }}
                         {...(isThrowable ? cardSlam.getCardPointerHandlers(index) : {})}
                       >
                         <PlayingCard
@@ -1168,11 +1267,60 @@ export const GameTable: React.FC<GameTableProps> = ({
                 ) : (
                   <div className="empty-hand-prompt">
                     {humanPlayer.role === 'player'
-                      ? `Wager: ${formatMoney(humanPlayer.bet)} ($5–$500)`
+                      ? `Wager: ${formatMoney(humanPlayer.bet)} (Max ${formatMoney(maxSafeBet)})`
                       : `Banker Seat · Covering ${formatMoney(totalTableAction)}`}
                   </div>
                 )}
               </div>
+
+              {table.phase !== 'betting' &&
+                table.phase !== 'dealing' &&
+                humanPlayer.hand.length >= 2 &&
+                !cardSlam.bothInitialRevealed && (
+                  <div className="throw-hint-pill" data-testid="throw-hint-pill">
+                    <span>👆 Drag up or left to peel (or tap) · 慢慢捽開！</span>
+                    {cardSlam.autoRevealCountdown?.kind === 'initial' && (
+                      <div
+                        key={cardSlam.autoRevealCountdown.id}
+                        className="auto-reveal-bar"
+                        data-testid="auto-reveal-countdown"
+                        aria-label="Auto-reveal countdown"
+                      >
+                        <span
+                          className="auto-reveal-bar__fill"
+                          style={
+                            {
+                              '--auto-reveal-ms': `${cardSlam.autoRevealCountdown.durationMs}ms`,
+                            } as React.CSSProperties
+                          }
+                        />
+                      </div>
+                    )}
+                  </div>
+                )}
+
+              {cardSlam.thirdCardPhase === 'pending' && (
+                <div className="throw-hint-pill" data-testid="throw-hint-pill">
+                  <span>👆 Drag slowly to peel 3rd card · 慢慢捽開第三隻牌！</span>
+                  {cardSlam.autoRevealCountdown?.kind === 'third' && (
+                    <div
+                      key={cardSlam.autoRevealCountdown.id}
+                      className="auto-reveal-bar"
+                      data-testid="auto-reveal-countdown"
+                      aria-label="Auto-reveal countdown"
+                    >
+                      <span
+                        className="auto-reveal-bar__fill"
+                        style={
+                          {
+                            '--auto-reveal-ms': `${cardSlam.autoRevealCountdown.durationMs}ms`,
+                          } as React.CSSProperties
+                        }
+                      />
+                    </div>
+                  )}
+                </div>
+              )}
 
               <PlayerBadge
                 player={humanPlayer}
@@ -1233,11 +1381,45 @@ export const GameTable: React.FC<GameTableProps> = ({
 
       {showRules && <RulesModal onClose={() => setShowRules(false)} />}
 
+      {showMultiplierNotice && (
+        <div
+          className="multiplier-notice-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="multiplier-notice-title"
+          data-testid="multiplier-notice-modal"
+        >
+          <div className="multiplier-notice-modal">
+            <span className="multiplier-notice-modal__badge">
+              ⚠ Multiplier Rule · 倍數提示
+            </span>
+            <h2 id="multiplier-notice-title" className="multiplier-notice-modal__title">
+              Multipliers — Win &amp; Lose
+            </h2>
+            <p className="multiplier-notice-modal__body">
+              Multipliers apply both ways — you can lose up to 3x your bet.
+            </p>
+            <p className="multiplier-notice-modal__zh">
+              倍數贏同輸都適用 — 如果莊家以 2倍／3倍 牌型勝出，你最多會輸 3 倍注碼。
+            </p>
+            <button
+              id="multiplier-notice-ok-btn"
+              type="button"
+              className="btn-gold multiplier-notice-modal__ok"
+              onClick={handleAcknowledgeMultiplierNotice}
+            >
+              OK
+            </button>
+          </div>
+        </div>
+      )}
+
       {showSummary && (
         <GameSummaryModal
           players={table.players}
           myId={humanPlayer.id}
           roundNumber={table.roundNumber}
+          startingBankroll={startingBankroll}
           onStay={() => {
             soundEngine.playButtonClick();
             setShowSummary(false);

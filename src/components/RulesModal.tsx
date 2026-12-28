@@ -55,8 +55,8 @@ const RULES_CONTENT: Record<RulesLang, RulesCopy> = {
         body: 'Players who did not instant-open can Draw 1 more card or Stand. The Banker decides last, then everyone compares points.',
       },
       {
-        title: '6. Win Multipliers',
-        body: '3× for Three of a Kind (e.g. 3-3-3) or 3 cards of the same suit (♥♥♥) · 2× for a 2-Card Pair (e.g. 3-3, JJ, QQ, KK — a pair inside 3 cards pays 1×) or 2 cards of the same suit (♦♦) · 1× normal win (Tie = $0).',
+        title: '6. Multipliers — Win AND Lose',
+        body: 'Pair or same suit pays 2x. Trips or three same suit pays 3x. This applies both ways: if the banker wins with a 2x/3x hand, you lose 2x/3x your bet. (Example: bet $25 and banker wins with 3x Suit → you lose $25 × 3 = $75. A pair inside 3 cards pays 1x; Tie = $0.)',
       },
     ],
   },
@@ -76,8 +76,8 @@ const RULES_CONTENT: Record<RulesLang, RulesCopy> = {
     stepsTitle: '簡單玩法',
     steps: [
       {
-        title: '1. 下注（$5 – $500 · 限時 10 秒）',
-        body: '玩家需於 10 秒內下注 $5 至 $500（逾時自動下注 $25）。所有玩家落注後莊家先可以開局派牌。',
+        title: '1. 下注（$5 – $500 · 限時 15 秒）',
+        body: '玩家需於 15 秒內下注 $5 至 $500（最高下注為現金 ⅓，避免負數；逾時會自動鎖定目前注碼）。所有玩家落注後莊家先可以開局派牌。',
       },
       {
         title: '2. 派兩張牌',
@@ -96,8 +96,8 @@ const RULES_CONTENT: Record<RulesLang, RulesCopy> = {
         body: '未開牌嘅玩家可自由選擇「補牌」或「唔要」。最後輪到莊家決定補唔補牌，然後一齊開牌比大小。',
       },
       {
-        title: '6. 贏錢賠率',
-        body: '三條（如 3-3-3）或 3 張同花（♥♥♥）賠 3 倍 · 兩張一對（如兩張 3、JJ、QQ、KK；三張牌入面有一對只賠 1 倍）或 2 張同花（♦♦）賠 2 倍 · 普通贏 1 倍（打和唔輸唔贏）。',
+        title: '6. 倍數規則 — 贏同輸都計',
+        body: '一對或同花賠 2 倍；三條或三張同花賠 3 倍。贏同輸都適用：如果莊家拎到 2 倍／3 倍牌贏你，你都要輸 2 倍／3 倍注碼！（例：落注 $25，莊家 3 倍同花贏 → 你輸 $25 × 3 = $75；三張牌入面有一對只計 1 倍；打和 = $0。）',
       },
     ],
   },
@@ -117,8 +117,8 @@ const RULES_CONTENT: Record<RulesLang, RulesCopy> = {
     stepsTitle: '简单玩法',
     steps: [
       {
-        title: '1. 下注（$5 – $500 · 限时 10 秒）',
-        body: '玩家需在 10 秒内下注 $5 至 $500（超时自动下注 $25）。所有玩家下注后庄家才能发牌。',
+        title: '1. 下注（$5 – $500 · 限时 15 秒）',
+        body: '玩家需在 15 秒内下注 $5 至 $500（最高下注为现金 ⅓，避免负数；超时自动锁定当前注码）。所有玩家下注后庄家才能发牌。',
       },
       {
         title: '2. 发两张牌',
@@ -137,8 +137,8 @@ const RULES_CONTENT: Record<RulesLang, RulesCopy> = {
         body: '未亮牌的玩家可选择“要牌”或“不要”。最后轮到庄家决定是否要牌，然后一起亮牌比大小。',
       },
       {
-        title: '6. 赢钱倍率',
-        body: '三条（如 3-3-3）或 3 张同花（♥♥♥）赔 3 倍 · 两张对子（如两张 3、JJ、QQ、KK；三张牌里含对子只赔 1 倍）或 2 张同花（♦♦）赔 2 倍 · 普通赢 1 倍（平局不输不赢）。',
+        title: '6. 倍数规则 — 赢和输都算',
+        body: '对子或同花赔 2 倍；三条或三张同花赔 3 倍。赢和输双向适用：如果庄家拿到 2 倍／3 倍牌赢你，你也要输 2 倍／3 倍注码！（例：下注 $25，庄家 3 倍同花赢 → 你输 $25 × 3 = $75；三张牌里含对子只计 1 倍；平局 = $0。）',
       },
     ],
   },

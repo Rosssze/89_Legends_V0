@@ -34,9 +34,28 @@ import { createStandardDeck, shuffleDeck } from './deck';
 export const MIN_BET = 5;
 export const MAX_BET = 500;
 export const DEFAULT_BET = 25;
+export const MIN_STARTING_BANKROLL = 100;
+export const MAX_STARTING_BANKROLL = 50000;
+export const STARTING_BANKROLL_STEP = 100;
+export const DEFAULT_STARTING_BANKROLL = 2000;
 export const STARTING_PLAYER_BANKROLL = 2000;
 export const STARTING_BANKER_BANKROLL = 2000;
 export const CHIP_PRESETS = [5, 25, 50, 100, 250, 500] as const;
+
+export const BANKROLL_PRESETS = [
+  { amount: 500, label: '$500', desc: 'Quick game · 快打' },
+  { amount: 1000, label: '$1,000', desc: 'Casual · 輕鬆' },
+  { amount: 2000, label: '$2,000', desc: 'Standard · 標準' },
+  { amount: 5000, label: '$5,000', desc: 'Big table · 中大注' },
+  { amount: 10000, label: '$10,000', desc: 'High roller · 大注碼' },
+] as const;
+
+export function clampStartingBankroll(amount: number | undefined | null): number {
+  const num = Number(amount);
+  if (!Number.isFinite(num)) return DEFAULT_STARTING_BANKROLL;
+  const rounded = Math.round(num / STARTING_BANKROLL_STEP) * STARTING_BANKROLL_STEP;
+  return Math.max(MIN_STARTING_BANKROLL, Math.min(MAX_STARTING_BANKROLL, rounded));
+}
 
 const AI_BET_CHOICES = [5, 10, 15, 25, 50, 75, 100, 150, 200, 250, 300, 500];
 
@@ -57,6 +76,22 @@ export function clampBet(amount: number): number {
   return Math.max(MIN_BET, Math.min(MAX_BET, rounded));
 }
 
+/**
+ * Maximum safe bet (1/3 of cash, rounded down to $5 step, capped at MAX_BET)
+ * so a 3x multiplier loss can never take a player's cash below $0.
+ */
+export function getMaxSafeBet(cash: number): number {
+  const safeThird = Math.floor(Math.max(0, cash) / 15) * 5;
+  return Math.min(MAX_BET, Math.max(0, safeThird));
+}
+
+export function clampBetForCash(amount: number, cash: number): number {
+  const maxSafe = getMaxSafeBet(cash);
+  const clamped = clampBet(amount);
+  if (maxSafe < MIN_BET) return 0;
+  return Math.min(clamped, maxSafe);
+}
+
 export function formatMoney(amount: number): string {
   const abs = Math.abs(amount).toLocaleString('en-US');
   return amount < 0 ? `-$${abs}` : `$${abs}`;
@@ -68,8 +103,70 @@ export function formatSignedMoney(amount: number): string {
   return amount > 0 ? `+$${abs}` : `-$${abs}`;
 }
 
-function pickRandomAiBet(): number {
-  return AI_BET_CHOICES[Math.floor(Math.random() * AI_BET_CHOICES.length)];
+/**
+ * Formats an explicit settlement breakdown string (e.g. "Banker 3x Suit — you lose $25 x 3 = $75")
+ * without changing any payout calculation.
+ */
+export function formatSettlementBreakdown(
+  player: Player,
+  bankerHand: CardData[],
+): string | null {
+  if (player.lastRoundDelta === null) return null;
+  const delta = player.lastRoundDelta;
+
+  if (player.role === 'banker') {
+    const note = player.lastResultNote ? ` (${player.lastResultNote})` : '';
+    if (delta > 0) return `Banker wins ${formatSignedMoney(delta)}${note}`;
+    if (delta < 0) return `Banker pays ${formatMoney(Math.abs(delta))}${note}`;
+    return `Banker breaks even ($0)${note}`;
+  }
+
+  const bet = player.bet;
+  const absDelta = Math.abs(delta);
+  if (delta === 0) {
+    return `${player.lastResultNote || 'Tie'} — $0`;
+  }
+
+  let comp: ComparisonResult | null = null;
+  if (bankerHand.length >= 2 && player.hand.length >= 2) {
+    comp = compareBankerVsPlayer(bankerHand, player.hand);
+  }
+
+  const mult = comp ? comp.multiplier : bet > 0 ? Math.max(1, Math.round(absDelta / bet)) : 1;
+
+  if (delta < 0) {
+    const bankerBadge = comp?.bankerEval.multiplierBadge?.replace('×', 'x');
+    if (mult > 1 && bet > 0) {
+      const label = bankerBadge
+        ? `Banker ${bankerBadge}`
+        : comp?.bankerEval.isTwoFaceCards
+          ? `Banker Two Face ${mult}x`
+          : `Banker ${mult}x`;
+      return `${label} — you lose ${formatMoney(bet)} x ${mult} = ${formatMoney(absDelta)}`;
+    }
+    const baseLabel = player.lastResultNote || 'Banker wins';
+    return `${baseLabel} — you lose ${formatMoney(absDelta)}`;
+  }
+
+  // Player won (delta > 0)
+  const playerBadge = comp?.playerEval.multiplierBadge?.replace('×', 'x');
+  if (mult > 1 && bet > 0) {
+    const label = playerBadge
+      ? `Your ${playerBadge}`
+      : comp?.playerEval.isTwoFaceCards
+        ? `Your Two Face ${mult}x`
+        : `Your ${mult}x`;
+    return `${label} — you win ${formatMoney(bet)} x ${mult} = +${formatMoney(absDelta)}`;
+  }
+  const winLabel = player.lastResultNote || 'You win';
+  return `${winLabel} — you win +${formatMoney(absDelta)}`;
+}
+
+function pickRandomAiBet(cash = STARTING_PLAYER_BANKROLL): number {
+  const maxSafe = getMaxSafeBet(cash);
+  const valid = AI_BET_CHOICES.filter((b) => b <= maxSafe);
+  if (valid.length === 0) return MIN_BET;
+  return valid[Math.floor(Math.random() * valid.length)];
 }
 
 export function isFaceCard(card: CardData): boolean {
@@ -260,17 +357,18 @@ export function compareBankerVsPlayer(
 export function createInitialPlayers(config: GameConfig): Player[] {
   const clampedTotal = Math.max(2, Math.min(10, Math.round(config.totalPlayers)));
   const cleanHumanName = config.playerName.trim() || 'Player 1';
+  const startCash = clampStartingBankroll(config.startingBankroll);
 
   const players: Player[] = [
     {
       id: 'human',
       name: cleanHumanName,
       role: config.humanRole,
-      score:
+      score: startCash,
+      bet:
         config.humanRole === 'banker'
-          ? STARTING_BANKER_BANKROLL
-          : STARTING_PLAYER_BANKROLL,
-      bet: config.humanRole === 'banker' ? 0 : DEFAULT_BET,
+          ? 0
+          : clampBetForCash(DEFAULT_BET, startCash),
       hand: [],
       isHuman: true,
       revealed: false,
@@ -288,8 +386,8 @@ export function createInitialPlayers(config: GameConfig): Player[] {
       id: `ai-${i}`,
       name: aiName,
       role: isBanker ? 'banker' : 'player',
-      score: isBanker ? STARTING_BANKER_BANKROLL : STARTING_PLAYER_BANKROLL,
-      bet: isBanker ? 0 : pickRandomAiBet(),
+      score: startCash,
+      bet: isBanker ? 0 : pickRandomAiBet(startCash),
       hand: [],
       isHuman: false,
       revealed: false,
@@ -310,21 +408,22 @@ export function createInitialPlayers(config: GameConfig): Player[] {
 export function createBettingState(
   existingPlayers: Player[],
   roundNumber: number,
-  resetBankrolls = false
+  resetBankrolls = false,
+  startingBankroll?: number
 ): TableState {
+  const startCash = clampStartingBankroll(startingBankroll);
   const players: Player[] = existingPlayers.map((p) => {
-    const startingCash =
-      p.role === 'banker' ? STARTING_BANKER_BANKROLL : STARTING_PLAYER_BANKROLL;
+    const nextCash = resetBankrolls ? startCash : p.score;
     const nextBet =
       p.role === 'banker'
         ? 0
         : p.isHuman
-          ? clampBet(p.bet || DEFAULT_BET)
-          : pickRandomAiBet();
+          ? clampBetForCash(p.bet || DEFAULT_BET, nextCash)
+          : pickRandomAiBet(nextCash);
 
     return {
       ...p,
-      score: resetBankrolls ? startingCash : p.score,
+      score: nextCash,
       bet: nextBet,
       hand: [],
       revealed: false,

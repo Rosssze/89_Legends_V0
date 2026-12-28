@@ -6,6 +6,10 @@
 export const MIN_BET = 5;
 export const MAX_BET = 500;
 export const DEFAULT_BET = 25;
+export const MIN_STARTING_BANKROLL = 100;
+export const MAX_STARTING_BANKROLL = 50000;
+export const STARTING_BANKROLL_STEP = 100;
+export const DEFAULT_STARTING_BANKROLL = 2000;
 export const STARTING_PLAYER_CASH = 2000;
 export const STARTING_BANKER_CASH = 2000;
 
@@ -14,11 +18,34 @@ const RANKS = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K']
 const AI_BETS = [5, 10, 15, 25, 50, 75, 100, 150, 200, 250, 300, 500];
 const BOT_NAMES = ['Marcus', 'Chloe', 'Kenji', 'Elena', 'Victor', 'Sofia', 'Leo', 'Mei', 'Dante'];
 
+export function clampStartingBankroll(amount) {
+  const num = Number(amount);
+  if (!Number.isFinite(num)) return DEFAULT_STARTING_BANKROLL;
+  const rounded = Math.round(num / STARTING_BANKROLL_STEP) * STARTING_BANKROLL_STEP;
+  return Math.max(MIN_STARTING_BANKROLL, Math.min(MAX_STARTING_BANKROLL, rounded));
+}
+
 export function clampBet(amount) {
   const num = Number(amount);
   if (!Number.isFinite(num)) return DEFAULT_BET;
   const rounded = Math.round(num / 5) * 5;
   return Math.max(MIN_BET, Math.min(MAX_BET, rounded));
+}
+
+/**
+ * Maximum safe bet (1/3 of cash, rounded down to $5 step, capped at MAX_BET)
+ * so a 3x multiplier loss can never take a player's cash below $0.
+ */
+export function getMaxSafeBet(cash) {
+  const safeThird = Math.floor(Math.max(0, Number(cash) || 0) / 15) * 5;
+  return Math.min(MAX_BET, Math.max(0, safeThird));
+}
+
+export function clampBetForCash(amount, cash) {
+  const maxSafe = getMaxSafeBet(cash);
+  const clamped = clampBet(amount);
+  if (maxSafe < MIN_BET) return 0;
+  return Math.min(clamped, maxSafe);
 }
 
 export function formatMoney(amount) {
@@ -199,6 +226,7 @@ export function serializeRoomForViewer(room, viewerId) {
     roundNumber: room.roundNumber,
     deckCount: room.deck.length,
     bankerIndex: room.bankerIndex,
+    startingBankroll: room.startingBankroll ?? DEFAULT_STARTING_BANKROLL,
     rotateBanker: Boolean(room.rotateBanker),
     bankerRoundsPerPlayer: room.bankerRoundsPerPlayer ?? 3,
     bankerRoundCount: room.bankerRoundCount ?? 1,

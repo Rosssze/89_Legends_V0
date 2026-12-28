@@ -14,12 +14,13 @@ import cors from 'cors';
 import { Server } from 'socket.io';
 import {
   DEFAULT_BET,
+  DEFAULT_STARTING_BANKROLL,
   MAX_BET,
   MIN_BET,
-  STARTING_BANKER_CASH,
-  STARTING_PLAYER_CASH,
   buildDealOrder,
   clampBet,
+  clampBetForCash,
+  clampStartingBankroll,
   compareBankerVsPlayer,
   createShuffledDeck,
   evaluateHand,
@@ -136,7 +137,15 @@ function broadcastRoom(room, eventName = null, eventPayload = null) {
   }
 }
 
-function createSeat({ id, socketId, name, role, isBot }) {
+function createSeat({
+  id,
+  socketId,
+  name,
+  role,
+  isBot,
+  startingBankroll = DEFAULT_STARTING_BANKROLL,
+}) {
+  const startCash = clampStartingBankroll(startingBankroll);
   return {
     id,
     socketId: socketId || null,
@@ -144,8 +153,11 @@ function createSeat({ id, socketId, name, role, isBot }) {
     name: String(name || 'Player').trim().slice(0, 20) || 'Player',
     role,
     isBot,
-    score: role === 'banker' ? STARTING_BANKER_CASH : STARTING_PLAYER_CASH,
-    bet: role === 'banker' ? 0 : isBot ? randomAiBet() : DEFAULT_BET,
+    score: startCash,
+    bet:
+      role === 'banker'
+        ? 0
+        : clampBetForCash(isBot ? randomAiBet() : DEFAULT_BET, startCash),
     betLocked: role === 'banker' || isBot,
     hand: [],
     revealed: false,
@@ -175,8 +187,8 @@ function enterBettingPhase(room, resetCash = false) {
   room.activePlayerIndex = null;
   room.bankerInstantOpened = false;
 
+  const startCash = clampStartingBankroll(room.startingBankroll);
   room.players.forEach((p) => {
-    const startCash = p.role === 'banker' ? STARTING_BANKER_CASH : STARTING_PLAYER_CASH;
     if (resetCash) {
       p.score = startCash;
     }
@@ -191,10 +203,10 @@ function enterBettingPhase(room, resetCash = false) {
       p.bet = 0;
       p.betLocked = true;
     } else if (p.isBot) {
-      p.bet = randomAiBet();
+      p.bet = clampBetForCash(randomAiBet(), p.score);
       p.betLocked = true;
     } else {
-      p.bet = clampBet(p.bet || DEFAULT_BET);
+      p.bet = clampBetForCash(p.bet || DEFAULT_BET, p.score);
       p.betLocked = false;
     }
   });
@@ -210,7 +222,7 @@ function enterBettingPhase(room, resetCash = false) {
       const autoPlaced = [];
       room.players.forEach((p) => {
         if (p.role === 'player' && !p.betLocked) {
-          p.bet = clampBet(p.bet || DEFAULT_BET);
+          p.bet = clampBetForCash(p.bet || DEFAULT_BET, p.score);
           p.betLocked = true;
           autoPlaced.push(p.name);
         }
@@ -560,6 +572,7 @@ io.on('connection', (socket) => {
     const {
       playerName,
       clientId,
+      startingBankroll = DEFAULT_STARTING_BANKROLL,
       rotateBanker = false,
       bankerRoundsPerPlayer = 3,
     } = payload || {};
@@ -571,12 +584,14 @@ io.on('connection', (socket) => {
       1,
       Math.min(10, Math.round(Number(bankerRoundsPerPlayer) || 3))
     );
+    const clampedBankroll = clampStartingBankroll(startingBankroll);
     const hostSeat = createSeat({
       id: playerId,
       socketId: socket.id,
       name: playerName || 'Host',
       role: 'banker',
       isBot: false,
+      startingBankroll: clampedBankroll,
     });
 
     const room = {
@@ -587,6 +602,7 @@ io.on('connection', (socket) => {
       deck: [],
       players: [hostSeat],
       bankerIndex: 0,
+      startingBankroll: clampedBankroll,
       rotateBanker: Boolean(rotateBanker),
       bankerRoundsPerPlayer: clampedRounds,
       bankerRoundCount: 1,
@@ -663,6 +679,7 @@ io.on('connection', (socket) => {
       name: playerName || `Player ${room.players.length + 1}`,
       role: 'player',
       isBot: false,
+      startingBankroll: room.startingBankroll,
     });
 
     if (room.phase !== 'lobby' && room.phase !== 'betting') {
@@ -725,17 +742,18 @@ io.on('connection', (socket) => {
     const target = room.players.find((p) => p.id === targetId);
     if (!target) return;
 
+    const startCash = clampStartingBankroll(room.startingBankroll);
     room.players.forEach((p) => {
       const makeBanker = p.id === targetId;
       p.role = makeBanker ? 'banker' : 'player';
       if (room.phase === 'lobby') {
-        p.score = makeBanker ? STARTING_BANKER_CASH : STARTING_PLAYER_CASH;
+        p.score = startCash;
       }
       if (makeBanker) {
         p.bet = 0;
         p.betLocked = true;
       } else {
-        p.bet = clampBet(p.bet || DEFAULT_BET);
+        p.bet = clampBetForCash(p.bet || DEFAULT_BET, p.score);
         p.betLocked = p.isBot;
       }
     });
@@ -774,6 +792,7 @@ io.on('connection', (socket) => {
       name: nextBotName(room.players),
       role: 'player',
       isBot: true,
+      startingBankroll: room.startingBankroll,
     });
     if (room.phase !== 'lobby' && room.phase !== 'betting') {
       bot.turnDone = true;
@@ -808,7 +827,7 @@ io.on('connection', (socket) => {
     if (!ctx || ctx.room.phase !== 'betting') return;
     if (ctx.seat.role === 'banker') return;
 
-    ctx.seat.bet = clampBet(amount);
+    ctx.seat.bet = clampBetForCash(amount, ctx.seat.score);
     ctx.seat.betLocked = false;
     broadcastRoom(ctx.room);
   });
@@ -819,7 +838,9 @@ io.on('connection', (socket) => {
     if (ctx.seat.role === 'banker') return;
 
     if (amount !== undefined) {
-      ctx.seat.bet = clampBet(amount);
+      ctx.seat.bet = clampBetForCash(amount, ctx.seat.score);
+    } else {
+      ctx.seat.bet = clampBetForCash(ctx.seat.bet, ctx.seat.score);
     }
     ctx.seat.betLocked = true;
 

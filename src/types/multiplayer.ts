@@ -33,6 +33,7 @@ export interface MultiplayerRoomState {
   roundNumber: number;
   deckCount: number;
   bankerIndex: number;
+  startingBankroll: number;
   rotateBanker: boolean;
   bankerRoundsPerPlayer: number;
   bankerRoundCount: number;

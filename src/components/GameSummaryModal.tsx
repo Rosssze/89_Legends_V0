@@ -1,7 +1,8 @@
 import React, { useMemo } from 'react';
 import type { Player } from '../types/game';
 import {
-  STARTING_PLAYER_BANKROLL,
+  DEFAULT_STARTING_BANKROLL,
+  clampStartingBankroll,
   formatMoney,
   formatSignedMoney,
 } from '../game/rules89';
@@ -11,6 +12,7 @@ interface GameSummaryModalProps {
   players: Player[];
   myId: string;
   roundNumber: number;
+  startingBankroll?: number;
   roomCode?: string;
   onStay: () => void;
   onConfirmLeave: () => void;
@@ -20,16 +22,19 @@ export const GameSummaryModal: React.FC<GameSummaryModalProps> = ({
   players,
   myId,
   roundNumber,
+  startingBankroll = DEFAULT_STARTING_BANKROLL,
   roomCode,
   onStay,
   onConfirmLeave,
 }) => {
+  const baseBankroll = clampStartingBankroll(startingBankroll);
+
   const rankedPlayers = useMemo(() => {
     return [...players].sort((a, b) => b.score - a.score);
   }, [players]);
 
   const myPlayer = players.find((p) => p.id === myId) ?? players[0];
-  const myNet = (myPlayer?.score ?? STARTING_PLAYER_BANKROLL) - STARTING_PLAYER_BANKROLL;
+  const myNet = (myPlayer?.score ?? baseBankroll) - baseBankroll;
 
   const getRankBadge = (index: number) => {
     if (index === 0) return '🥇';
@@ -37,6 +42,9 @@ export const GameSummaryModal: React.FC<GameSummaryModalProps> = ({
     if (index === 2) return '🥉';
     return `#${index + 1}`;
   };
+
+  const formatDeltaTag = (delta: number) =>
+    delta === 0 ? '$0' : formatSignedMoney(delta);
 
   return (
     <div
@@ -55,8 +63,8 @@ export const GameSummaryModal: React.FC<GameSummaryModalProps> = ({
             <h2 id="summary-modal-title">🏆 Final Money Summary</h2>
             <p className="summary-modal-subtitle">
               {roomCode ? `Room ${roomCode} · ` : ''}
-              Round {roundNumber} · {players.length} Players · Started at{' '}
-              {formatMoney(STARTING_PLAYER_BANKROLL)}
+              Round {roundNumber} · {players.length} Players · Started{' '}
+              {formatMoney(baseBankroll)}
             </p>
           </div>
           <button
@@ -71,26 +79,35 @@ export const GameSummaryModal: React.FC<GameSummaryModalProps> = ({
 
         {myPlayer && (
           <div className="summary-hero-card">
-            <div className="summary-hero-card__left">
-              <span className="summary-hero-card__label">Your Final Money</span>
-              <strong
-                className={`summary-hero-card__value ${
-                  myPlayer.score < 0 ? 'neg' : ''
-                }`}
-                data-testid="summary-my-final-money"
-              >
-                {formatMoney(myPlayer.score)}
-              </strong>
+            <div className="summary-hero-card__top">
+              <div className="summary-hero-card__left">
+                <span className="summary-hero-card__label">Your Final Money</span>
+                <strong
+                  className={`summary-hero-card__value ${
+                    myPlayer.score < 0 ? 'neg' : ''
+                  }`}
+                  data-testid="summary-my-final-money"
+                >
+                  {formatMoney(myPlayer.score)}
+                </strong>
+              </div>
+              <div className="summary-hero-card__right">
+                <span className="summary-hero-card__label">Net Profit / Loss</span>
+                <span
+                  className={`summary-net-pill ${
+                    myNet > 0 ? 'pos' : myNet < 0 ? 'neg' : 'even'
+                  }`}
+                >
+                  {myNet === 0 ? 'Even ($0)' : formatSignedMoney(myNet)}
+                </span>
+              </div>
             </div>
-            <div className="summary-hero-card__right">
-              <span className="summary-hero-card__label">Net Profit / Loss</span>
-              <span
-                className={`summary-net-pill ${
-                  myNet > 0 ? 'pos' : myNet < 0 ? 'neg' : 'even'
-                }`}
-              >
-                {myNet === 0 ? 'Even ($0)' : formatSignedMoney(myNet)}
-              </span>
+            <div
+              className="summary-hero-card__progression"
+              data-testid="summary-my-progression"
+            >
+              Started {formatMoney(baseBankroll)} → Finished{' '}
+              {formatMoney(myPlayer.score)} ({formatDeltaTag(myNet)})
             </div>
           </div>
         )}
@@ -99,7 +116,7 @@ export const GameSummaryModal: React.FC<GameSummaryModalProps> = ({
           <h3>Table Standings</h3>
           <ul className="summary-list">
             {rankedPlayers.map((p, idx) => {
-              const net = p.score - STARTING_PLAYER_BANKROLL;
+              const net = p.score - baseBankroll;
               const isMe = p.id === myId;
               return (
                 <li
@@ -122,7 +139,8 @@ export const GameSummaryModal: React.FC<GameSummaryModalProps> = ({
                           net > 0 ? 'pos' : net < 0 ? 'neg' : 'even'
                         }`}
                       >
-                        Net: {net === 0 ? '$0' : formatSignedMoney(net)}
+                        Started {formatMoney(baseBankroll)} → Finished{' '}
+                        {formatMoney(p.score)} ({formatDeltaTag(net)})
                       </span>
                     </div>
                   </div>

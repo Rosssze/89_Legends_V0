@@ -209,38 +209,81 @@
     max-width: 100%;
     width: 100%;
     justify-content: space-between;
-    gap: 6px;
-    padding: 5px 8px 5px 6px;
+    gap: clamp(4px, 1.5vw, 8px);
+    padding: 5px clamp(6px, 2vw, 10px) 5px 6px;
+    border-radius: 18px;
+    overflow: hidden;
+    box-sizing: border-box;
   }
 
   .player-badge__info {
     min-width: 0;
-    flex: 1;
+    flex: 1 1 auto;
+    overflow: hidden;
   }
 
   .player-badge__name-row {
     flex-wrap: wrap;
+    gap: 3px 4px;
+    min-width: 0;
+  }
+
+  .player-badge__meta-row {
+    flex-wrap: wrap;
     gap: 4px;
+    min-width: 0;
   }
 
   .player-badge__avatar {
-    width: 28px;
-    height: 28px;
-    font-size: 0.84rem;
+    width: clamp(24px, 7vw, 30px);
+    height: clamp(24px, 7vw, 30px);
+    font-size: clamp(0.74rem, 2.2vw, 0.88rem);
+  }
+
+  .player-badge__throw-btn {
+    width: clamp(20px, 5.8vw, 24px);
+    height: clamp(20px, 5.8vw, 24px);
+    font-size: clamp(0.64rem, 2vw, 0.74rem);
   }
 
   .player-badge__name {
-    font-size: 0.76rem;
-    max-width: 82px;
+    font-size: clamp(0.7rem, 2.5vw, 0.84rem);
+    max-width: clamp(72px, 26vw, 128px);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .player-badge .hand-pill,
+  .player-badge .delta-pill {
+    font-size: clamp(0.64rem, 2.1vw, 0.78rem);
+    padding: 2px 7px;
+  }
+
+  .player-badge .bet-pill,
+  .player-badge .turn-pill,
+  .player-badge .role-chip {
+    font-size: clamp(0.54rem, 1.8vw, 0.64rem);
+    padding: 1px 5px;
   }
 
   .player-badge__score-box {
     flex-shrink: 0;
-    padding: 1px 6px 1px 7px;
+    padding: 1px 4px 1px 6px;
+    max-width: 34%;
+    overflow: hidden;
+  }
+
+  .player-badge__score-label {
+    font-size: clamp(0.52rem, 1.6vw, 0.62rem);
   }
 
   .player-badge__score-value {
-    font-size: 0.92rem;
+    font-size: clamp(0.76rem, 2.8vw, 0.96rem);
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 }
 

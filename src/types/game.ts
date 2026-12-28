@@ -84,6 +84,7 @@ export interface GameConfig {
   playerName: string;
   totalPlayers: number; // 2 to 10
   humanRole: PlayerRole;
+  startingBankroll?: number; // $100 to $50,000 in $100 steps (default $2,000)
   rotateBanker?: boolean;
   bankerRoundsPerPlayer?: number; // 1 to 10
 }

@@ -1156,33 +1156,57 @@
 }
 
 @media (max-width: 600px) {
+  .vc-stage {
+    padding: 14px 10px;
+    gap: 10px;
+  }
+
   .vc-banner {
-    padding: 13px 18px 14px;
+    padding: 12px 14px 13px;
     border-radius: 16px;
+    max-width: calc(100% - 8px);
+    box-sizing: border-box;
+  }
+
+  .vc-winner-name {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: clamp(0.82rem, 3.2vw, 0.96rem);
+  }
+
+  .vc-score-card {
+    max-width: 100%;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 4px 10px;
+    padding: 6px 12px;
+    box-sizing: border-box;
   }
 
   .vc-card-fan {
-    min-height: 102px;
+    min-height: 98px;
     margin-bottom: 6px;
   }
 
   .vc-card-clone {
-    --card-w: 60px;
+    --card-w: clamp(50px, 14vw, 62px);
   }
 
   .vc-crown-wrap {
-    width: 64px;
-    height: 44px;
+    width: 60px;
+    height: 42px;
   }
 
   .vc-winner-avatar {
-    width: 52px;
-    height: 52px;
-    font-size: 1.4rem;
+    width: 50px;
+    height: 50px;
+    font-size: 1.35rem;
   }
 
   .vc-continue-btn {
-    padding: 9px 28px;
+    padding: 9px 26px;
     font-size: 0.84rem;
   }
 }

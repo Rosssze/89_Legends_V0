@@ -2,6 +2,15 @@ import React, { useEffect, useState } from 'react';
 import type { CardData, GameConfig, PlayerRole } from '../types/game';
 import type { MultiplayerRoomState } from '../types/multiplayer';
 import {
+  BANKROLL_PRESETS,
+  DEFAULT_STARTING_BANKROLL,
+  MAX_STARTING_BANKROLL,
+  MIN_STARTING_BANKROLL,
+  STARTING_BANKROLL_STEP,
+  clampStartingBankroll,
+  formatMoney,
+} from '../game/rules89';
+import {
   ensureConnected,
   getClientId,
   getSocket,
@@ -11,6 +20,18 @@ import { PlayingCard } from './PlayingCard';
 import { RulesModal } from './RulesModal';
 import { AudioControls } from './AudioControls';
 import './WelcomeScreen.css';
+
+const STARTING_BANKROLL_STORAGE_KEY = '89legends_starting_bankroll';
+
+function saveStartingBankroll(amount: number): void {
+  try {
+    if (typeof window !== 'undefined') {
+      window.localStorage.setItem(STARTING_BANKROLL_STORAGE_KEY, String(amount));
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
 
 interface WelcomeScreenProps {
   initialConfig: GameConfig;
@@ -43,6 +64,14 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
   const [playerName, setPlayerName] = useState(initialConfig.playerName);
   const [totalPlayers, setTotalPlayers] = useState(initialConfig.totalPlayers);
   const [humanRole, setHumanRole] = useState<PlayerRole>(initialConfig.humanRole);
+  const [startingBankroll, setStartingBankroll] = useState<number>(() =>
+    clampStartingBankroll(initialConfig.startingBankroll ?? DEFAULT_STARTING_BANKROLL)
+  );
+  const [customBankrollDraft, setCustomBankrollDraft] = useState<string>(() =>
+    String(
+      clampStartingBankroll(initialConfig.startingBankroll ?? DEFAULT_STARTING_BANKROLL)
+    )
+  );
   const [rotateBanker, setRotateBanker] = useState<boolean>(
     initialConfig.rotateBanker ?? false
   );
@@ -56,6 +85,13 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
   const [serverStatus, setServerStatus] = useState<ServerStatus>(() =>
     getSocket().connected ? 'connected' : 'connecting'
   );
+
+  const handleSelectBankroll = (amount: number) => {
+    const clamped = clampStartingBankroll(amount);
+    setStartingBankroll(clamped);
+    setCustomBankrollDraft(String(clamped));
+    saveStartingBankroll(clamped);
+  };
 
   // Pre-connect to the multiplayer server on mount so rooms open instantly
   useEffect(() => {
@@ -78,10 +114,13 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
 
   const handleSoloSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    const clamped = clampStartingBankroll(startingBankroll);
+    saveStartingBankroll(clamped);
     onStartSolo({
       playerName: playerName.trim() || 'Player 1',
       totalPlayers,
       humanRole,
+      startingBankroll: clamped,
       rotateBanker,
       bankerRoundsPerPlayer,
     });
@@ -91,6 +130,8 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
     soundEngine.playButtonClick();
     setErrorMsg(null);
     setBusy(true);
+    const clamped = clampStartingBankroll(startingBankroll);
+    saveStartingBankroll(clamped);
 
     try {
       const socket = await ensureConnected(25000);
@@ -106,6 +147,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
         {
           playerName: playerName.trim() || 'Host',
           clientId,
+          startingBankroll: clamped,
           rotateBanker,
           bankerRoundsPerPlayer,
         },
@@ -269,6 +311,116 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
             maxLength={20}
             autoComplete="off"
           />
+        </div>
+
+        {/* Starting Bankroll Setting (開局本金) */}
+        <div className="bankroll-picker" data-testid="starting-bankroll-picker">
+          <div className="bankroll-picker__head">
+            <label htmlFor="bankroll-custom-input" className="welcome-form__label">
+              Starting Bankroll · 開局本金
+            </label>
+            <span
+              className="bankroll-picker__value"
+              data-testid="selected-bankroll-value"
+            >
+              {formatMoney(startingBankroll)}
+            </span>
+          </div>
+          <p className="bankroll-picker__sub">
+            {mode === 'online'
+              ? 'Host sets starting cash for everyone in the room (locked once created).'
+              : 'Applies equally to you, all AI players, and the banker.'}
+          </p>
+
+          <div
+            className="bankroll-presets"
+            role="group"
+            aria-label="Starting bankroll presets"
+          >
+            {BANKROLL_PRESETS.map((preset) => {
+              const active = startingBankroll === preset.amount;
+              return (
+                <button
+                  key={preset.amount}
+                  id={`bankroll-preset-${preset.amount}`}
+                  data-testid={`bankroll-preset-${preset.amount}`}
+                  type="button"
+                  aria-pressed={active}
+                  className={`bankroll-preset-btn ${
+                    active ? 'bankroll-preset-btn--active' : ''
+                  }`}
+                  onClick={() => {
+                    soundEngine.playChipClick();
+                    handleSelectBankroll(preset.amount);
+                  }}
+                >
+                  <span className="bankroll-preset-btn__amount">{preset.label}</span>
+                  <span className="bankroll-preset-btn__desc">{preset.desc}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="bankroll-custom-row">
+            <input
+              id="bankroll-slider"
+              data-testid="bankroll-slider"
+              type="range"
+              min={MIN_STARTING_BANKROLL}
+              max={MAX_STARTING_BANKROLL}
+              step={STARTING_BANKROLL_STEP}
+              value={startingBankroll}
+              onChange={(e) => handleSelectBankroll(Number(e.target.value))}
+              className="bankroll-slider"
+              aria-label="Custom starting bankroll slider ($100 to $50,000)"
+            />
+            <span className="bankroll-custom-input-wrap">
+              <span>$</span>
+              <input
+                id="bankroll-custom-input"
+                data-testid="bankroll-custom-input"
+                type="number"
+                min={MIN_STARTING_BANKROLL}
+                max={MAX_STARTING_BANKROLL}
+                step={STARTING_BANKROLL_STEP}
+                value={customBankrollDraft}
+                onChange={(e) => {
+                  setCustomBankrollDraft(e.target.value);
+                  const parsed = Number(e.target.value);
+                  if (
+                    Number.isFinite(parsed) &&
+                    parsed >= MIN_STARTING_BANKROLL &&
+                    parsed <= MAX_STARTING_BANKROLL
+                  ) {
+                    const clamped = clampStartingBankroll(parsed);
+                    setStartingBankroll(clamped);
+                    saveStartingBankroll(clamped);
+                  }
+                }}
+                onBlur={() => {
+                  const parsed = Number(customBankrollDraft);
+                  handleSelectBankroll(
+                    Number.isFinite(parsed) && customBankrollDraft.trim() !== ''
+                      ? parsed
+                      : startingBankroll
+                  );
+                }}
+                className="bankroll-custom-input"
+                aria-label="Custom starting bankroll amount"
+              />
+            </span>
+          </div>
+
+          {startingBankroll <= 500 && (
+            <div
+              className="bankroll-low-warning"
+              role="note"
+              data-testid="low-bankroll-warning"
+            >
+              ⚠ Starting with $500 or less — a 3x multiplier loss can end the game
+              quickly! (開局本金 $500 或以下，輸 3 倍注碼可能會好快輸清！)
+            </div>
+          )}
         </div>
 
         {mode === 'online' ? (

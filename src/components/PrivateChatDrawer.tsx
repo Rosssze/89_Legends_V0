@@ -186,8 +186,8 @@ export const PrivateChatDrawer: React.FC<PrivateChatDrawerProps> = ({
           <span aria-hidden="true">🔒</span>
           <span>
             {myRole === 'banker'
-              ? '你是現任莊家，暫時唔可以用私聊 · Banker cannot send or receive private messages.'
-              : `${target.name} 係現任莊家，唔可以接收私聊 · Current banker cannot receive private messages.`}
+              ? 'You are the banker and cannot use private chat this round. · 你係今局莊家，唔可以使用私聊。'
+              : `${target.name} is the banker and cannot use private chat this round. · ${target.name} 係今局莊家，唔可以使用私聊。`}
           </span>
         </div>
       )}
@@ -202,11 +202,29 @@ export const PrivateChatDrawer: React.FC<PrivateChatDrawerProps> = ({
       {/* Messages */}
       <div className="private-chat__messages" data-testid="private-chat-messages">
         {messages.length === 0 ? (
-          <div className="private-chat__empty">
-            <p>🔒 只有你同 {target.name} 睇到私聊訊息，莊家完全睇唔到。</p>
-            <p className="private-chat__empty-sub">
-              Private chat between you and {target.name} only — never visible to the banker.
-            </p>
+          <div className="private-chat__empty" data-testid="private-chat-empty">
+            {isBankerBlocked ? (
+              <>
+                <p>
+                  🔒{' '}
+                  {myRole === 'banker'
+                    ? 'You are the banker and cannot use private chat this round.'
+                    : `${target.name} is the banker and cannot use private chat this round.`}
+                </p>
+                <p className="private-chat__empty-sub">
+                  {myRole === 'banker'
+                    ? '你係今局莊家，今局唔可以使用私聊。'
+                    : `${target.name} 係今局莊家，今局唔可以使用私聊。`}
+                </p>
+              </>
+            ) : (
+              <>
+                <p>🔒 只有你同 {target.name} 睇到私聊訊息，莊家完全睇唔到。</p>
+                <p className="private-chat__empty-sub">
+                  Private chat between you and {target.name} only — never visible to the banker.
+                </p>
+              </>
+            )}
           </div>
         ) : (
           messages.map((msg) => {

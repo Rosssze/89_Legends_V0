@@ -237,6 +237,13 @@ export const OpponentSeat: React.FC<OpponentSeatProps> = ({
           ) : (
             <span className="opp-seat__name">{player.name}</span>
           )}
+        </div>
+        <div className="opp-seat__meta-row">
+          {player.role === 'banker' && (
+            <span className="role-chip role-chip--banker" title="Banker / 莊家">
+              莊 Banker
+            </span>
+          )}
           {onFire && (
             <span className="streak-pill" title={`${winStreak} win streak`}>
               <span className="streak-pill__flame" aria-hidden="true">
@@ -245,24 +252,24 @@ export const OpponentSeat: React.FC<OpponentSeatProps> = ({
               {winStreak}
             </span>
           )}
-          {player.role === 'banker' && (
-            <span className="role-chip role-chip--banker" title="Banker / 莊家">
-              莊 Banker
-            </span>
-          )}
+          <span
+            className={`opp-seat__score ${
+              flash ? `opp-seat__score--${flash}` : ''
+            }`}
+            title="Bankroll"
+            data-testid={`opponent-score-${player.id}`}
+          >
+            {formatMoney(animatedScore)}
+          </span>
         </div>
-        <span
-          className={`opp-seat__score ${
-            flash ? `opp-seat__score--${flash}` : ''
-          }`}
-          title="Bankroll"
-        >
-          {formatMoney(animatedScore)}
-        </span>
       </div>
 
       {/* Opponent Cards */}
-      <div className="opp-seat__cards">
+      <div
+        className={`opp-seat__cards ${
+          player.hand.length >= 3 ? 'opp-seat__cards--three' : ''
+        }`}
+      >
         {player.hand.length > 0 ? (
           player.hand.map((card, index) => {
             const isFaceUp = effectiveFaceUp(card.faceUp, index);
